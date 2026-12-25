@@ -1,6 +1,7 @@
 // ===== EVERYBODY WHO FIGHTS
 import * as E from './all.js';import{LIT,W,ground,pushOut}from './world.js';import{KIT,NAME,COST}from './kits.js';import{snd,FX,save}from './core.js';
 const{T,SC,V,C,L,P,S,PI,cam,flat,GL,need,skClone,FU,KN,GI,KCOL,_q,UP,aura,beam,orb,dome,hit9,trail,crater,dust,zap9,flame,puff,glow,BUL,ROK,CUB,STR,RG9,blobs,bhA,makeTung,poseTung,wM,poseFusion}=E;
+export const SLIM=.86; // everybody is drawn a little narrower than he was modelled
 export const G={t:0,all:[],pj:[],fx:[],pop:[],shake:0,stop:0,slow:1,player:null,mode:'',d:0,arena:0,boss:null,dead:0};
 const hyp=Math.hypot,TAU=PI*2,ang=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 export const fxAdd=(dur,f)=>G.fx.push({t:0,dur,f});
@@ -98,7 +99,7 @@ export class Tung{constructor(o,k,p,q={}){const K=KIT[k];Object.assign(this,{id:
   else if(F.state=='heal'){F.u+=dt;mv.set(0,0,0);if(w)mv.copy(w).multiplyScalar(.35);if(F.t>.85){F.state='free';F.t=0}}
   if(frz||F.stun>0)mv.set(0,0,0);if(F.slow>0)mv.multiplyScalar(.5);move(F,mv,dt)}
  strike(){const F=this,R9=F.reach*(F.hv?1.05:1);let n=0;const dm=F.atk*(F.dm||1)*(F.hv?2.1:[1,1.05,1.35][F.ck%3])*(F.rage>0?1.4:1);if(F.hv){const p=F.pos.clone().add(V(Math.sin(F.yaw)*F.reach*.62,.2,Math.cos(F.yaw)*F.reach*.62));shake(.25,p);snd('slam',.7,1,p);if(F.k=='fire')fxAdd(.8,f=>{for(let i=0;i<6;i++)flame(p.x+Math.sin(i)*f*2.4,p.y,p.z+Math.cos(i)*f*2.4,.5*(1-f),1.3*(1-f),i,FU.t.value)});dust9(p,1)}for(const e of G.all){if(!foe(F,e))continue;const dx=e.pos.x-F.pos.x,dz=e.pos.z-F.pos.z,d=hyp(dx,dz);if(d>R9+e.r||e.pos.y>F.pos.y+3*F.sc||e.pos.y+e.h<F.pos.y-1)continue;const a=Math.abs(ang(Math.atan2(dx,dz),F.yaw));if(a>(F.hv?1.25:1.05)&&d>e.r+.5)continue;hurt(e,dm,F,{heavy:F.hv,kb:F.hv?10:F.ck%3==2?7:3.5});n++}for(const b of W.br)if(!b.off&&hyp(b.x-F.pos.x,b.z-F.pos.z)<R9+.6&&Math.abs(b.y-F.pos.y)<2)G.smash?.(b)}
- draw(dt,vis,full){const F=this;if(!vis||F.hide){F.o.root.visible=false;return}const k=F.sc,y=F.pos.y;let q=_q().setFromAxisAngle(UP,F.yaw+(F.spin||0));F.G.compose(V(F.pos.x+(F.ice>0?.03*Math.sin(G.t*50)*(F.ice<.4):0),y,F.pos.z),q,V(k,k,k));let u=F.u,c=F.clip;const A=F.o.act[c];if(!A)c='idle';if(c=='idle')u=F.u%(A.dur||3);
+ draw(dt,vis,full){const F=this;if(!vis||F.hide){F.o.root.visible=false;return}const k=F.sc,y=F.pos.y;let q=_q().setFromAxisAngle(UP,F.yaw+(F.spin||0));F.G.compose(V(F.pos.x+(F.ice>0?.03*Math.sin(G.t*50)*(F.ice<.4):0),y,F.pos.z),q,F.o.fusion?V(k*.93,k,k*.93):V(k*SLIM,k,k*SLIM));let u=F.u,c=F.clip;const A=F.o.act[c];if(!A)c='idle';if(c=='idle')u=F.u%(A.dur||3);
   if(full||(F.fr=(F.fr||0)+1)%2||F.lc!=c){try{F.o.fusion?poseFusion(F.o,c,u,F.G,k,G.t):poseTung(F.o,c,u,F.G,k)}catch(e){if(!G.er){G.er=1;console.error('pose',F.k,c,e.stack)}}F.lc=c}else{F.o.root.visible=true;F.o.root.matrix.copy(F.G);F.o.root.matrixWorldNeedsUpdate=true}
   if(F.k=='metal'&&F.o.m.heat){F.o.m.heat.value=F.rage>0?Math.min(1,F.rage):0;F.rage>0&&LIT.f&&LIT.f(F.pos.x,F.pos.y+2,F.pos.z,0xff5010,1.4);F.o.m.crk.value=F.rage>0?.8*Math.min(1,F.rage):0}status(F)}}
 const dust9=(p,s)=>{const q=p.clone();fxAdd(.8,f=>dust(f,q.x,q.z,s,4,0xe8dcc8,q.y+.2))};
