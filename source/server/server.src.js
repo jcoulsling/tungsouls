@@ -1,0 +1,75 @@
+// Tung Souls: one small server. It hands out the game page, puts players into lobbies, and passes messages between them.
+// The fight itself runs on the players' own devices. The first player in the room also runs the bots and the boss.
+import http from 'node:http';
+import fs from 'node:fs';
+import zlib from 'node:zlib';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+
+const PORT = process.env.PORT || 3000, WAIT = +(process.env.LOBBY_SECONDS || 45), SEATS = 6;
+const MODES = { arena: { max: 8, min: 1 }, boss: { max: 4, min: 1 } };
+const KINDS = ['gold', 'metal', 'fire', 'ice', 'game', 'tv', 'block', 'brick', 'xmas', 'wood', 'teddy', 'cat', 'magic', 'water'];
+const dir = path.dirname(fileURLToPath(import.meta.url)), html = fs.readFileSync(path.join(dir, 'index.html')), gz = zlib.gzipSync(html, { level: 6 }), tag = '"' + crypto.createHash('sha1').update(html).digest('hex').slice(0, 20) + '"';
+const server = http.createServer((q, r) => {
+  const url = (q.url || '/').split('?')[0];
+  if (url === '/health') { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ ok: true, players: wss.clients.size, rooms: rooms.size })); return; }
+  if (url === '/favicon.ico') { r.writeHead(204); r.end(); return; }
+  if (url !== '/' && url !== '/index.html') { r.writeHead(404); r.end('Not found'); return; }
+  if (q.headers['if-none-match'] === tag) { r.writeHead(304, { etag: tag }); r.end(); return; }
+  const zip = /\bgzip\b/.test(q.headers['accept-encoding'] || ''), body = zip ? gz : html;
+  r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-cache', etag: tag, ...(zip ? { 'content-encoding': 'gzip' } : {}) }); r.end(q.method === 'HEAD' ? undefined : body);
+});
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 }), rooms = new Set(); let ids = 1;
+const send = (w, m) => { if (w.readyState === 1 && w.bufferedAmount < 400000) w.send(typeof m === 'string' ? m : JSON.stringify(m)); };
+const all = (R, m, but) => { const s = JSON.stringify(m); for (const p of R.p) if (p !== but) send(p, s); };
+
+// ---------- lobbies: no codes. You go into one that is waiting for the same game, or you open a new one.
+const need = R => Math.floor(R.p.length / 2) + 1;
+function tellAll(R) {
+  if (R.state !== 'wait') return; const v = R.p.filter(p => p.vote).length;
+  if (!R.go && v >= need(R)) { R.go = true; R.left = Math.min(R.left, 3); }
+  if (R.go && v < need(R)) { R.go = false; R.left = WAIT; }
+  for (const p of R.p) send(p, { t: 'lobby', mode: R.mode, you: p.id, p: R.p.map(q => [q.id, q.k, q.vote ? 1 : 0]), left: R.p.length > 1 || R.go ? Math.ceil(R.left) : 0, go: R.go, need: need(R), max: MODES[R.mode].max });
+}
+function join(w, m) {
+  leave(w); w.k = KINDS.includes(m.k) ? m.k : 'wood'; const mode = MODES[m.mode] ? m.mode : 'arena';
+  let R = [...rooms].find(R => R.state === 'wait' && R.mode === mode && R.p.length < MODES[mode].max);
+  if (!R) { R = { mode, p: [], state: 'wait', left: WAIT, go: false }; rooms.add(R); }
+  R.p.push(w); w.room = R; w.vote = false; w.ready = false; if (R.p.length === 2) R.left = WAIT; if (R.p.length === MODES[mode].max) R.left = Math.min(R.left, 5); tellAll(R);
+}
+function leave(w) {
+  const R = w.room; if (!R) return; w.room = null; R.p = R.p.filter(p => p !== w); if (!R.p.length) { rooms.delete(R); return; }
+  if (R.state === 'wait') { if (R.p.length < 2 && !R.go) R.left = WAIT; tellAll(R); return; }
+  all(R, { t: 'gone', id: w.id }); if (R.state === 'load') ready(R);
+}
+function start(R) {
+  R.state = 'load'; R.wait = 40; const slots = R.p.map(p => ({ k: p.k, p: p.id })); for (const p of R.p) { p.ready = false; p.seen = Date.now(); }
+  if (R.mode === 'arena') { const spare = KINDS.filter(k => !slots.some(s => s.k === k)); while (slots.length < SEATS && spare.length) slots.push({ k: spare.splice(crypto.randomInt(0, spare.length), 1)[0], p: -1 }); }
+  all(R, { t: 'start', mode: R.mode, slots, ids: R.p.map(p => p.id) });
+}
+function ready(R) { if (R.state !== 'load' || (!R.p.every(p => p.ready) && R.wait > 0)) return; for (const p of [...R.p]) if (!p.ready) { send(p, { t: 'late' }); leave(p); } R.state = 'play'; for (const p of R.p) p.seen = Date.now(); all(R, { t: 'go' }); }
+
+wss.on('connection', w => {
+  w.id = ids++; w.alive = true; w.tok = 160; w.on('pong', () => { w.alive = true; }); w.on('error', () => { }); w.on('close', () => leave(w)); send(w, { t: 'hi', id: w.id });
+  w.on('message', (data, bin) => {
+    if (bin || (w.tok -= 1) < 0) return; let m; try { m = JSON.parse(data); } catch { return; } if (!m || typeof m !== 'object') return; const R = w.room;
+    if (m.t === 'join') join(w, m); else if (m.t === 'leave') leave(w); else if (!R) return;
+    else if (m.t === 'vote' && R.state === 'wait') { w.vote = !!m.on; tellAll(R); }
+    else if (m.t === 'pick' && R.state === 'wait') { if (KINDS.includes(m.k)) { w.k = m.k; tellAll(R); } }
+    else if (m.t === 'ready') { w.ready = true; ready(R); }
+    else if (m.t === 'r' && R.state === 'play' && m.d && typeof m.d === 'object') { w.seen = Date.now(); const s = JSON.stringify({ t: 'r', f: w.id, d: m.d }); if (Number.isInteger(m.to)) { const p = R.p.find(p => p.id === m.to); if (p && p !== w) send(p, s); } else for (const p of R.p) if (p !== w) send(p, s); }
+  });
+});
+let last = performance.now(); setInterval(() => {
+  const now = performance.now(), dt = Math.min(.5, (now - last) / 1000); last = now; for (const w of wss.clients) w.tok = Math.min(160, w.tok + dt * 110);
+  for (const R of [...rooms]) {
+    if (R.state === 'wait') { if (R.p.length > 1 || R.go) { const a = Math.ceil(R.left); R.left -= dt; if (R.left <= 0) start(R); else if (Math.ceil(R.left) !== a) tellAll(R); } }
+    else if (R.state === 'load') { R.wait -= dt; if (R.wait <= 0) ready(R); }
+    // somebody put their phone away
+    else for (const p of [...R.p]) if (Date.now() - p.seen > 12000) { send(p, { t: 'late' }); leave(p); }
+  }
+}, 100);
+setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 25000);
+server.listen(PORT, '0.0.0.0', () => console.log('Tung Souls is up on port ' + PORT));

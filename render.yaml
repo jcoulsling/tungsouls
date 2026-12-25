@@ -1,0 +1,9 @@
+# Render reads this file and sets the game up by itself.
+services:
+  - type: web
+    name: tungsouls
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
