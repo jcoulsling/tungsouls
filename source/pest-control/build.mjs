@@ -1,0 +1,4 @@
+import {build} from 'esbuild';import fs from 'fs';const b=f=>fs.readFileSync(f).toString('base64');const S={};for(const f of fs.readdirSync('sfx').filter(f=>f.endsWith('.mp3')))S[f.slice(0,-4)]=b('sfx/'+f);
+const r=await build({entryPoints:['src/main.js'],bundle:true,minify:true,write:false,format:'iife',alias:{three:'/home/claude/game/node_modules/three'},define:{SFX:'__SFX'}});const U='/home/claude/game/src/ui/';
+const css=fs.readFileSync('src/style.css','utf8').replace('@@F9','data:font/woff2;base64,'+b(U+'x9.woff2')).replace('@@F7','data:font/woff2;base64,'+b(U+'x7.woff2'));
+let h=fs.readFileSync('src/index.html','utf8').replace('/*CSS*/',()=>css).replace('/*JS*/',()=>'var __SFX='+JSON.stringify(S)+';'+r.outputFiles[0].text.replace(/<\/script/g,'<\\/script'));fs.writeFileSync('pest-control.html',h);fs.writeFileSync('deploy/index.html',h);console.log((h.length/1024|0)+' KB');

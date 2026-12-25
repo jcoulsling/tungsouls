@@ -14,7 +14,7 @@ Several browser games on one Render site. The front page lists them, and each on
 
 Nothing else needs changing: `server.js` finds the folder by itself.
 
-Notes: all games share one address, so prefix anything saved in the browser with the game's name. `/ws` belongs to Tung Souls online play; a second online game needs its own server code.
+Notes: all games share one address, so prefix anything saved in the browser with the game's name. `/ws` belongs to Tung Souls online play; `/pest-ws` belongs to Pest Control (`online/pest-control.cjs`, loaded by the start line in `package.json`). Another online game needs its own server code, and can be added the same way.
 
 ## Tung Souls
 
@@ -44,3 +44,7 @@ New pushes to `main` update the site by themselves.
 ## Tung Souls credits
 
 Most 3D models are by Polyfork (https://polyfork.dev), CC BY 4.0, some of them changed. Some sound effects are from SFX Brain. Built with three.js.
+
+## Pest Control
+
+Robot appliances guard a backyard against pests, in three waves. Two players online, two on one phone, or alone against the computer. The code before packing is in `source/pest-control/`. Models by Polyfork (https://polyfork.dev), CC BY 4.0, some of them changed. Sounds from SFX Brain.
