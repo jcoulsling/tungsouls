@@ -47,4 +47,6 @@ Most 3D models are by Polyfork (https://polyfork.dev), CC BY 4.0, some of them c
 
 ## Pest Control
 
-Robot appliances guard a backyard against pests, in three waves. Two players online, two on one phone, or alone against the computer. The code before packing is in `source/pest-control/`. Models by Polyfork (https://polyfork.dev), CC BY 4.0, some of them changed. Sounds from SFX Brain.
+Robot appliances guard a backyard against pests, in five waves. Both sides set up at the same time without seeing each other, and each picks one new kind between waves (18 appliances, 20 pests). Two players online, two on one phone, or alone against the computer. The speed slider online runs the match at the average of both players' settings.
+
+The code before packing is in `source/pest-control/`: the rules and all the numbers are in `src/sim.js`, and `bal.mjs` plays hundreds of matches to check the balance. Models by Polyfork (https://polyfork.dev), CC BY 4.0, some of them changed. The stapler, blender and iron were made for this game. Sounds from SFX Brain.
