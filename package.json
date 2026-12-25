@@ -1,11 +1,17 @@
 {
   "name": "tungsouls",
   "version": "1.0.0",
-  "description": "Tung Souls: 15 lands, a battle arena, and online play for up to 8.",
+  "description": "A small site that hosts several browser games.",
   "private": true,
   "type": "module",
   "main": "server.js",
-  "scripts": { "start": "node -r ./icon.cjs server.js" },
-  "engines": { "node": ">=20" },
-  "dependencies": { "ws": "^8.18.0" }
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
 }

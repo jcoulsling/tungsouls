@@ -1,6 +1,22 @@
-# Tung Souls
+# Our games
 
-A game that runs in the browser, on a phone or a computer.
+Several browser games on one Render site. The front page lists them, and each one lives at its own address, like `/tung-souls/`.
+
+## Adding a game
+
+1. `git pull` first.
+2. Make a folder `games/<short-name>/` (lowercase, hyphens).
+3. Put the game in it as `index.html`, plus any other files it needs. Use relative paths (`sound.mp3`, not `/sound.mp3`), because the game is not at the top of the site.
+4. Add `game.json`: `{ "title": "My Game", "blurb": "One line.", "order": 2 }`
+5. Optional: `icon.png` (square, 180px or bigger) for the front page.
+6. Give the game a way back: a link to `/` on its title screen. From an iPhone or iPad home screen there is no back button.
+7. Commit and push to `main`. Do not edit other games' folders.
+
+Nothing else needs changing: `server.js` finds the folder by itself.
+
+Notes: all games share one address, so prefix anything saved in the browser with the game's name. `/ws` belongs to Tung Souls online play; a second online game needs its own server code.
+
+## Tung Souls
 
 - **Main game:** one open world of 14 lands around a middle gate. Each land starts at a camp among small enemies; past them is its fortress over a drop, with traps, a sub boss and the boss on the roof. Every Tung you beat comes back fused into one.
 - **Wishes:** start with base Tung, earn rubies in the game, roll for Tungs, weapons and charms. No real money.
@@ -13,7 +29,7 @@ A game that runs in the browser, on a phone or a computer.
 2. Pick this repo and press **Apply**.
 3. When it says **Live**, open the link that ends in `.onrender.com`.
 
-New pushes to `main` update the game by themselves.
+New pushes to `main` update the site by themselves.
 
 ## Run it at home
 
@@ -21,10 +37,10 @@ New pushes to `main` update the game by themselves.
 
 ## What is in here
 
-- `index.html`: the whole game in one file.
-- `server.js`: hands out the page, runs the lobbies and passes messages between players.
-- `source/`: the code before it was packed into `index.html`. The models and sounds are only inside `index.html`.
+- `games/`: one folder per game.
+- `server.js`: serves the front page and the games, and runs the Tung Souls lobbies.
+- `source/`: the Tung Souls code before it was packed into `games/tung-souls/index.html`. The models and sounds are only inside that file.
 
-## Credits
+## Tung Souls credits
 
 Most 3D models are by Polyfork (https://polyfork.dev), CC BY 4.0, some of them changed. Some sound effects are from SFX Brain. Built with three.js.
