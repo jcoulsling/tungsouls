@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
 const PORT = process.env.PORT || 3000, WAIT = +(process.env.LOBBY_SECONDS || 45), SEATS = 6;
-const MODES = { arena: { max: 8, min: 1 }, boss: { max: 4, min: 1 } };
+const MODES = { arena: { max: 8, min: 1 }, boss: { max: 4, min: 1 }, world: { max: 4, min: 1 }, hunt: { max: 4, min: 1 } };
 const KINDS = ['gold', 'metal', 'fire', 'ice', 'game', 'tv', 'block', 'brick', 'xmas', 'wood', 'teddy', 'cat', 'magic', 'water'];
 const dir = path.dirname(fileURLToPath(import.meta.url)), html = fs.readFileSync(path.join(dir, 'index.html')), gz = zlib.gzipSync(html, { level: 6 }), tag = '"' + crypto.createHash('sha1').update(html).digest('hex').slice(0, 20) + '"';
 const server = http.createServer((q, r) => {
@@ -21,7 +21,7 @@ const server = http.createServer((q, r) => {
   const zip = /\bgzip\b/.test(q.headers['accept-encoding'] || ''), body = zip ? gz : html;
   r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-length': body.length, 'cache-control': 'no-cache', etag: tag, ...(zip ? { 'content-encoding': 'gzip' } : {}) }); r.end(q.method === 'HEAD' ? undefined : body);
 });
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 }), rooms = new Set(); let ids = 1;
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16384 }), rooms = new Set(); let ids = 1;
 const send = (w, m) => { if (w.readyState === 1 && w.bufferedAmount < 400000) w.send(typeof m === 'string' ? m : JSON.stringify(m)); };
 const all = (R, m, but) => { const s = JSON.stringify(m); for (const p of R.p) if (p !== but) send(p, s); };
 
@@ -35,8 +35,9 @@ function tellAll(R) {
 }
 function join(w, m) {
   leave(w); w.k = KINDS.includes(m.k) ? m.k : 'wood'; const mode = MODES[m.mode] ? m.mode : 'arena';
-  let R = [...rooms].find(R => R.state === 'wait' && R.mode === mode && R.p.length < MODES[mode].max);
-  if (!R) { R = { mode, p: [], state: 'wait', left: WAIT, go: false }; rooms.add(R); }
+  const b = mode === 'hunt' ? (KINDS.includes(m.b) || m.b === 'all' ? m.b : 'water') : '';
+  let R = [...rooms].find(R => R.state === 'wait' && R.mode === mode && R.b === b && R.p.length < MODES[mode].max);
+  if (!R) { R = { mode, b, p: [], state: 'wait', left: WAIT, go: false }; rooms.add(R); }
   R.p.push(w); w.room = R; w.vote = false; w.ready = false; if (R.p.length === 2) R.left = WAIT; if (R.p.length === MODES[mode].max) R.left = Math.min(R.left, 5); tellAll(R);
 }
 function leave(w) {
@@ -47,7 +48,7 @@ function leave(w) {
 function start(R) {
   R.state = 'load'; R.wait = 40; const slots = R.p.map(p => ({ k: p.k, p: p.id })); for (const p of R.p) { p.ready = false; p.seen = Date.now(); }
   if (R.mode === 'arena') { const spare = KINDS.filter(k => !slots.some(s => s.k === k)); while (slots.length < SEATS && spare.length) slots.push({ k: spare.splice(crypto.randomInt(0, spare.length), 1)[0], p: -1 }); }
-  all(R, { t: 'start', mode: R.mode, slots, ids: R.p.map(p => p.id) });
+  all(R, { t: 'start', mode: R.mode, b: R.b, slots, ids: R.p.map(p => p.id) });
 }
 function ready(R) { if (R.state !== 'load' || (!R.p.every(p => p.ready) && R.wait > 0)) return; for (const p of [...R.p]) if (!p.ready) { send(p, { t: 'late' }); leave(p); } R.state = 'play'; for (const p of R.p) p.seen = Date.now(); all(R, { t: 'go' }); }
 
