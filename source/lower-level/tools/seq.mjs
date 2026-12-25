@@ -1,0 +1,9 @@
+// plays chosen moments on the real page and photographs them: node tools/seq.mjs file out WxH scene...
+import {chromium} from 'playwright';const [f,out,wh,...S]=process.argv.slice(2),[w,h]=wh.split('x').map(Number),T=process.env.TOUCH;
+const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
+const c=await b.newContext({viewport:{width:w,height:h},hasTouch:!!T,isMobile:!!T}),p=await c.newPage();p.on('pageerror',e=>console.log('ERR',e.stack));p.on('console',m=>/error/i.test(m.type())&&!/useProgram/.test(m.text())&&console.log(m.text().slice(0,500)));
+await p.goto('file://'+process.cwd()+'/'+f+'?shot&q='+(process.env.Q||2));await p.waitForFunction('G.ready||G.error',null,{timeout:240000});
+await p.evaluate(()=>{document.querySelector('#veil').style.transition='none';G.inp.poll=()=>{};const H=window.H={run(n,o={}){Object.assign(G.inp,{x:0,y:0,run:false},o);for(let i=0;i<n;i++){o.each&&o.each(i);G.frame(1/30);if(o.until&&o.until())break}G.inp.x=G.inp.y=0;G.inp.run=false},look(y,p){G.C.yaw=y;if(p!==undefined)G.C.pitch=p;G.C.idle=0},go(){G.start();document.querySelector('#keys').style.display='none';G.sim.M.wait=1e9},
+ top(){this.go();G.set({stroller:[-64.6,10,1.57],pushing:true,stage:1,cam:null});this.run(20)},use(){G.act('use')},M(m,u,v){const s=G.sim,q=s.xz(u,v||0);s.M.x=q[0];s.M.z=q[1];s.M.mode=m}}});
+let i=0;for(const s of S){const t=Date.now();await p.evaluate(s=>{(0,eval)(s);G.light.render(1/30)},s).catch(e=>console.log(e.message.slice(0,400)));await p.waitForTimeout(80);await p.screenshot({path:`${out}${i++}.jpg`,type:'jpeg',quality:88,timeout:180000});console.log(i,Date.now()-t,await p.evaluate(()=>[G.sim.stage,G.sim.M.mode,G.sim.glass.toFixed(2),G.sim.ken?.ph,G.sim.over].join(' ')))}
+await b.close();

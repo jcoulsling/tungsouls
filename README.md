@@ -50,3 +50,9 @@ Most 3D models are by Polyfork (https://polyfork.dev), CC BY 4.0, some of them c
 Robot appliances guard a backyard against pests, in five waves. Both sides set up at the same time without seeing each other, and each picks one new kind between waves (18 appliances, 20 pests). Two players online, two on one phone, or alone against the computer. The speed slider online runs the match at the average of both players' settings.
 
 The code before packing is in `source/pest-control/`: the rules and all the numbers are in `src/sim.js`, and `bal.mjs` plays hundreds of matches to check the balance. Models by Polyfork (https://polyfork.dev), CC BY 4.0, some of them changed. The stapler, blender and iron were made for this game. Sounds from SFX Brain.
+
+## Lower Level
+
+A mother gets two kids in a stroller out of a dark parkade. Alone, or two players online: one plays the mother, the other plays both kids. `index.html` is the surgeon, `animals.html` is the animals. Online play is in `online/lower-level.cjs`, on `/lower-ws`. The code before packing is in `source/lower-level/`; the models, sounds and textures are only inside the `.bin` files.
+
+Credits: people, animals and motion by Microsoft Rocketbox (MIT). Props, bus, stroller and biter by Polyfork (https://polyfork.dev), CC BY 4.0, changed. Cone and seat fabric: Khronos sample assets (CC BY 4.0, CC0). Surfaces: Poly Haven (CC0). Sounds: CC0 recordings from ESC-50 and SFX Brain. Built with three.js.

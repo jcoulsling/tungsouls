@@ -6,7 +6,7 @@
   "type": "module",
   "main": "server.js",
   "scripts": {
-    "start": "node -r ./online/pest-control.cjs server.js"
+    "start": "node -r ./online/pest-control.cjs -r ./online/lower-level.cjs server.js"
   },
   "engines": {
     "node": ">=20"

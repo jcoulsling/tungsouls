@@ -1,0 +1,20 @@
+import { buf, has } from './assets.js';
+// Small mixer: one listener (the camera), a concrete-room reverb, distance and wall muffling.
+export function makeAudio() {
+  let ac, out, wet, dry; const B = {}, loops = {}; let vol = 1, L = { x: 0, z: 0, yaw: 0 }, last = {};
+  const NAMES = 'step0 step1 step2 step3 step4 step5 wet0 wet1 mstep0 mstep1 mstep2 mbreath mcry mcreak0 mum_fear mum_run kid_whine kid_cry kid_cry2 drips room buzz wheels squeak alarm shutter breaker latch torch bang sting powerdown thud cloth pick dread heart rain bus shatter crack0 crack1 pound crash swing smack bug bughurt pig0 pig1 pig2 pigscream pigbreath bark0 bark1 dogscream kid_want kid_up kid_scared kid_no kid_yes sip crunch hum'.split(' ');
+  const A = {
+    ready: false,
+    async start() { // must run from a tap or key
+      if (ac) { ac.resume(); return; } ac = new (window.AudioContext || window.webkitAudioContext)(); out = ac.createGain(); out.gain.value = vol; const c = ac.createDynamicsCompressor(); c.threshold.value = -14; c.ratio.value = 4; out.connect(c).connect(ac.destination); dry = ac.createGain(); dry.connect(out);
+      const cv = ac.createConvolver(), n = ac.sampleRate * 2.6 | 0, ir = ac.createBuffer(2, n, ac.sampleRate); for (let k = 0; k < 2; k++) { const d = ir.getChannelData(k); let lp = 0; for (let i = 0; i < n; i++) { const t = i / n; lp += ((Math.random() * 2 - 1) - lp) * (.55 - .42 * t); d[i] = lp * Math.exp(-5.2 * t) * (i < 900 ? i / 900 : 1); } for (const [ms, g] of [[19, .6], [31, .5], [47, .42], [71, .3]]) d[(ms + k * 3) * ac.sampleRate / 1000 | 0] += g; } cv.buffer = ir; wet = ac.createGain(); wet.gain.value = .5; wet.connect(cv).connect(out);
+      await Promise.all(NAMES.map(async n => { const k = `snd/${n}.mp3`; if (has(k)) try { B[n] = await ac.decodeAudioData(buf(k).slice(0)); } catch { } })); A.ready = true;
+    },
+    pause(p) { if (ac) p ? ac.suspend() : ac.resume(); }, mute(m) { vol = m ? 0 : 1; if (out) out.gain.setTargetAtTime(vol, ac.currentTime, .05); }, listen(x, z, yaw) { L = { x, z, yaw }; },
+    place(x, z, ref = 2.2, blocked = false) { const dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz), a = Math.atan2(-dx, -dz) - L.yaw; return { g: Math.min(1, ref / Math.max(ref, d)) ** 1.15 * (blocked ? .55 : 1), pan: -Math.sin(a) * Math.min(1, d / 2) * .8, lp: Math.max(500, (blocked ? 1900 : 15000) / (1 + d * .06)), d }; },
+    play(n, { g = 1, rate = 1, x, z, ref, blocked, rev = .35, delay = 0 } = {}) { if (!A.ready || !B[n]) return; const s = ac.createBufferSource(); s.buffer = B[n]; s.playbackRate.value = rate; let pan = 0, lp = 18000; if (x !== undefined) { const p = A.place(x, z, ref, blocked); g *= p.g; pan = p.pan; lp = p.lp; rev = Math.min(1, rev + p.d * .03); } const v = ac.createGain(), p = ac.createStereoPanner(), f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = lp; v.gain.value = g; p.pan.value = pan; s.connect(f).connect(v).connect(p); p.connect(dry); const w = ac.createGain(); w.gain.value = rev; p.connect(w).connect(wet); s.start(ac.currentTime + delay); },
+    pick(p, k, o) { let i; do i = Math.random() * k | 0; while (k > 1 && i === last[p]); last[p] = i; A.play(p + i, o); },
+    loop(id, n, { g = 0, rate = 1, x, z, ref, blocked, rev = .2 } = {}) { if (!A.ready || !B[n]) return; let q = loops[id]; if (!q) { const s = ac.createBufferSource(); s.buffer = B[n]; s.loop = true; const v = ac.createGain(), p = ac.createStereoPanner(), f = ac.createBiquadFilter(), w = ac.createGain(); v.gain.value = 0; f.type = 'lowpass'; s.connect(f).connect(v).connect(p); p.connect(dry); p.connect(w).connect(wet); w.gain.value = rev; s.start(0, Math.random() * B[n].duration); q = loops[id] = { s, v, p, f }; } let pan = 0, lp = 18000; if (x !== undefined) { const c = A.place(x, z, ref, blocked); g *= c.g; pan = c.pan; lp = c.lp; } const t = ac.currentTime; q.v.gain.setTargetAtTime(g, t, .09); q.p.pan.setTargetAtTime(pan, t, .08); q.f.frequency.setTargetAtTime(lp, t, .1); q.s.playbackRate.setTargetAtTime(rate, t, .1); },
+    hush(t = .05) { for (const k in loops) loops[k].v.gain.setTargetAtTime(0, ac.currentTime, t); },
+  }; return A;
+}
