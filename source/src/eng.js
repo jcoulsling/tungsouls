@@ -976,8 +976,15 @@ const play=(o,name,u,at={})=>{const c=(ACT[o.k]||{})[name],s=(q=>{const w={...q}
  const ft=[1,-1].map((q,k)=>{const w=s.st,fz=s.st>.3?(q>0?.22:-.26):0;return{x:x0+q*w*Math.cos(ya)+fz*Math.sin(ya),z:z0-q*w*Math.sin(ya)+fz*Math.cos(ya),a:ya+q*.3,y:0,u:1}});if(s.run)ft.forEach((f,k)=>{const h=((u*2.6+k*.5)%1),l=h<.5?.55-2.2*h:-.55+2.2*(h-.5);f.x+=Math.sin(ya)*l*s.run;f.z+=Math.cos(ya)*l*s.run;f.y=h<.5?0:.35*Math.sin((h-.5)*2*PI)*s.run;f.u=h<.5?1:(h-.5)*2});
  o.g.visible=true;pose(o,{B,cr:s.cr,g:s.g.clone(),d:s.d.clone().normalize(),two:s.two,run:s.run,free:s.free,ft,gy:at.y||0,air:Math.max(at.air||0,C(0,1,s.y/.3)),hk:s.hk,kick:s.kick});o.tick&&o.tick(u,s,name);return o};
 
+// ---- the guard. weapon across the face, other hand behind the blade. t: 0 down, 1 up
+const GRD=(u,t=1,q={})=>{const b=.02*Math.sin(u*3.1),g=V(L(-.56,-.47,t),L(1.18,1.50,t)+b,L(.34,.66,t)),d=V(L(-.16,.88,t),L(.96,.46,t),L(.22,.10,t)).normalize(),f=g.clone().addScaledVector(d,.92).add(V(.03,-.05,-.05));return{...IDLE(u),g,d,two:0,free:V(L(.62,f.x,t),L(1.05,f.y,t),L(.1,f.z,t)),cr:.05+.25*t+b*.5,st:L(.24,.40,t),hk:[.13*t,-.08*t,0],yaw:.16*t,rx:.07*t,...q}};
 const regA=(o,i)=>{o.wp??=new T.Group();const A=ACT[o.k]??={};o.raw??={};const D={
 run:[9,u=>({...IDLE(u),run:1,cr:.16+.05*Math.sin(u*2.6*4*PI),y:.10*Math.abs(Math.sin(u*2.6*2*PI)),g:V(-.50,1.30+.06*Math.sin(u*16),-.02),d:V(-.20,.42,-.88)})],
+blk:[9,u=>{const k=P(u,0,.13),t=k<1?1-(1-k)**3*(1-1.9*k):1;return GRD(u,t)}],
+blkw:[9,u=>{const s=Math.sin(u*2.6*2*PI);return GRD(u,1,{run:.42,cr:.27+.03*Math.abs(s),y:.02*Math.abs(s),yaw:.16+.05*s})}],
+blkhit:[.36,u=>{const k=u<.05?u/.05:Math.exp(-(u-.05)*9)*Math.cos((u-.05)*16),j=k*(1+.12*Math.sin(u*90)),p=GRD(u,1);p.g.add(V(.05*j,.10*j,-.24*j));p.d.add(V(-.10*j,.34*j,-.10*j)).normalize();p.free.copy(p.g).addScaledVector(p.d,.92).add(V(.03,-.05,-.05));return{...p,rx:.07-.26*j,cr:.30+.18*Math.max(0,k),st:.40+.08*Math.max(0,k),z:-.16*Math.max(0,k),hk:[.13-.30*j,-.08+.10*j,.10*j],yaw:.16+.14*j}}],
+parry:[.46,u=>{const k=u<.09?S(u/.09):u<.20?1:1-S(P(u,.20,.46)),p=GRD(u,1);p.g.lerp(V(-.80,1.98,.50),k);p.d.lerp(V(-.72,.62,.30),k).normalize();return{...p,free:p.free.lerp(V(.66,1.22,.52),k),rx:.07+.14*k,yaw:.16+.52*k,z:.24*k,cr:L(.30,.14,k),st:L(.40,.50,k),hk:[L(.13,-.12,k),L(-.08,-.30,k),0]}}],
+dizzy:[9,u=>{const k=S(P(u,0,.16)),a=Math.sin(u*4.6),b=Math.cos(u*4.6);return{...IDLE(u),g:V(L(-.47,-.66,k),L(1.50,.92,k),L(.66,.16,k)+.05*a),d:V(-.30,L(.4,-.72,k),.55).normalize(),free:V(.70,L(1.6,.98,k)+.06*b,.16),cr:.20+.05*a,st:.42,rx:(-.12+.07*b)*k,x:.05*a*k,yaw:.18*a,hk:[(.16+.12*b)*k,.10*a,.26*a*k]}}],
 guard:[9,u=>({...IDLE(u),g:V(-.34,1.48+.03*Math.sin(u*5+i),.42),d:V(.45,.86,.26),cr:.22+.04*Math.sin(u*6+i),st:.36,free:V(.62,1.35,.30),hk:[.05,-.12,0]})],
 hurt:[.7,u=>{const k=u<.08?u/.08:Math.exp(-(u-.08)*4.2);return{...IDLE(u),g:V(L(-.40,-.80,k),L(1.4,1.75,k),L(.35,-.05,k)),d:V(L(.2,-.7,k),.8,L(.3,-.3,k)),cr:.20+.16*k,st:.38,free:V(.75,L(1.2,1.9,k),L(.25,-.1,k)),hk:[-.45*k,.35*k,.25*k*(i%2?1:-1)],rx:-.28*k,yaw:.25*k*(i%2?1:-1)}}],
 fly:[9,u=>({...IDLE(u),g:V(-.80,1.95+.2*Math.sin(u*19+i),0),d:V(-.6,.6,.2*Math.sin(u*13)),free:V(.85,2.0+.2*Math.sin(u*21+i),.1),hk:[-.2,.4*Math.sin(u*15+i),0],cr:.05,y:.4})],
@@ -992,7 +999,6 @@ rollc:u=>({...IDLE(u),g:V(-.42,1.25,.42),d:V(.25,.9,.2),free:V(.42,1.2,.45),hk:[
 tum:u=>({...IDLE(u),g:V(-.85,1.9+.2*Math.sin(u*23+i),.1),d:V(-.7,.6,.2),free:V(.85,1.9+.2*Math.sin(u*19),.15),hk:[-.4,.3*Math.sin(u*15),0],cr:.1,y:.35,rx:-u*11,yaw:.3*q}),
 back:u=>({...IDLE(u),g:V(-.70,1.7,.55),d:V(-.4,.85,.3),free:V(.70,1.75,.6),hk:[.35,0,0],cr:.2,y:.35,rx:-.75+.05*Math.sin(u*30)}),
 hov:u=>({...IDLE(u),g:V(-.60,1.55+.04*Math.sin(u*3),.35),d:V(-.4,.85,.2),free:V(.68,1.5,.2),cr:.12,y:.35+.08*Math.sin(u*3),hk:[.1,0,0]}),
-blk:u=>({...IDLE(u),g:V(-.20+.012*Math.sin(u*67),1.34,.66),d:V(.30,.95,.05),two:1,free:V(.3,1.5,.6),cr:.44,st:.46,hk:[.12,0,.03*Math.sin(u*43)],x:.015*Math.sin(u*59)}),
 cast:u=>({...IDLE(u),g:V(-.24,1.52+.012*Math.sin(u*61),.78),d:V(.04,.02,1),free:V(.34,1.50+.012*Math.sin(u*57),.80),cr:.34,st:.44,hk:[.02,0,.03*Math.sin(u*47)],z:.02*Math.sin(u*53)}),
 scream:u=>({...IDLE(u),g:V(-.80,1.06+.02*Math.sin(u*63),.22),d:V(-.5,.55,.35),free:V(.80,1.06+.02*Math.sin(u*59),.22),cr:.40,st:.46,hk:[-.55,0,.04*Math.sin(u*51)],x:.012*Math.sin(u*71)}),
 skid:u=>({...IDLE(u),g:V(-.70,1.0,.45),d:V(-.6,-.1,.75),free:V(.55,.75,.55),cr:.55,st:.46,hk:[-.25,0,0],rx:.1}),
