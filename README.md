@@ -2,7 +2,7 @@
 
 A game that runs in the browser, on a phone or a computer.
 
-- **Main game:** one open world of 14 lands around a middle gate, where every Tung you beat comes back fused into one.
+- **Main game:** one open world of 14 lands around a middle gate. Each land starts at a camp among small enemies; past them is its fortress over a drop, with traps, a sub boss and the boss on the roof. Every Tung you beat comes back fused into one.
 - **Wishes:** start with base Tung, earn rubies in the game, roll for Tungs, weapons and charms. No real money.
 - **Battle arena:** last Tung standing, on a map cut from everybody's lands.
 - **Online:** every Tung unlocked. Open world together or any boss fight together (up to 4), or the battle arena (up to 8).
