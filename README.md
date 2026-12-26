@@ -53,6 +53,6 @@ The code before packing is in `source/pest-control/`: the rules and all the numb
 
 ## Lower Level
 
-A mother gets two kids in a stroller out of a dark parkade. Alone, or two players online: one plays the mother, the other plays both kids. `index.html` is the surgeon, `animals.html` is the animals. Online play is in `online/lower-level.cjs`, on `/lower-ws`. The code before packing is in `source/lower-level/`; the models, sounds and textures are only inside the `.bin` files.
+A mother gets two kids in a stroller out of a dark parkade. Alone, or two players online: one plays the mother, the other plays both kids. After the parkade they run across campus to the bus stop. The code before you play is 1917. `index.html` is the mother's old self, `animals.html` is the animals. Online play is in `online/lower-level.cjs`, on `/lower-ws`. The code before packing is in `source/lower-level/`; the models, sounds and textures are only inside the `.bin` files.
 
 Credits: people, animals and motion by Microsoft Rocketbox (MIT). Props, bus, stroller and biter by Polyfork (https://polyfork.dev), CC BY 4.0, changed. Cone and seat fabric: Khronos sample assets (CC BY 4.0, CC0). Surfaces: Poly Haven (CC0). Sounds: CC0 recordings from ESC-50 and SFX Brain. Built with three.js.

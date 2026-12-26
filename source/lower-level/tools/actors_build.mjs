@@ -14,8 +14,10 @@ for(const s of['L','R'])for(let f=0;f<5;f++)KEEP.push(`${s}_Finger${f}`,`${s}_Fi
 const PAR={Pelvis:null,L_Thigh:'Pelvis',R_Thigh:'Pelvis',L_Clav:'Spine2',R_Clav:'Spine2'};
 export function skel(o){o.updateMatrixWorld(true);const m={};o.traverse(n=>{if(n.isBone){const c=cl(n.name)||'Bip01';m[c]=n}});return m}
 const parentOf=(bones,n)=>{if(n in PAR)return PAR[n];let p=bones[n].parent;while(!KEEP.includes(cl(p.name)))p=p.parent;return cl(p.name)};
+import {combine,extras} from './actors_merge.mjs';
 function avatar(name,file,mats,scale,opts={}){const vert=null;
   const o=load(R+'raw/av/'+file),bones=skel(o);let mesh;o.traverse(n=>{if(n.isSkinnedMesh)mesh=n});
+  if(opts.head||opts.extra)mesh=combine(o,mesh,bones,opts);
   const names=KEEP.filter(n=>bones[n]),par=names.map(n=>{const p=parentOf(bones,n);return p?names.indexOf(p):-1});
   const order=[];const add=i=>{if(order.includes(i))return;if(par[i]>=0)add(par[i]);order.push(i)};names.forEach((_,i)=>add(i));
   const N=order.map(i=>names[i]),P=order.map(i=>par[i]<0?-1:order.indexOf(par[i]));
@@ -25,11 +27,12 @@ function avatar(name,file,mats,scale,opts={}){const vert=null;
   const p1=[];N.forEach((n,i)=>{if(P[i]<0){p1[i]=p0[i].clone();return}const j=P[i],l=p0[i].clone().sub(p0[j]).applyQuaternion(q0[j].clone().invert());const s=scale.off?.[n.replace(/^[LR]_/,'')]||S[j];l.set(l.x*s[0],l.y*s[1],l.z*s[2]);p1[i]=l.applyQuaternion(q0[j]).add(p1[j])});
   const W1=N.map((n,i)=>new M().compose(p1[i],q0[i],new V(1,1,1)));
   const D=N.map((n,i)=>W1[i].clone().multiply(new M().makeScale(...S[i])).multiply(W0[i].clone().invert()));
+  {const hd=N.indexOf('Head');N.forEach((n,i)=>{if(/Eye|Jaw/.test(n))D[i]=D[hd]})} // eyes, lids and jaw are part of the skull: an uneven head scale must not shear them on their own axes (it pulled the mouth open)
   // vertices
   const g=mesh.geometry,at=g.attributes,mw=mesh.bindMatrix.clone();const nv=at.position.count,skb=mesh.skeleton.bones;
   const map=skb.map(b=>{let n=b;while(!N.includes(cl(n.name)))n=n.parent.isBone?n.parent:bones.Pelvis;return N.indexOf(cl(n.name))});
   const nm=new THREE.Matrix3().getNormalMatrix(mw);
-  let pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),ji=new Uint8Array(nv*4),wt=new Float32Array(nv*4),uvA=null;const v=new V(),t=new V(),n=new V(),a=new V();
+  let pos=new Float32Array(nv*3),nor=new Float32Array(nv*3),ji=new Uint8Array(nv*4),cA=at.color?Float32Array.from(at.color.array):null,wt=new Float32Array(nv*4),uvA=null;const v=new V(),t=new V(),n=new V(),a=new V();
   const only=opts.headOnly!==undefined?g.groups.filter(r=>r.materialIndex===opts.headOnly):[];
   for(let i=0;i<nv;i++){const HEADONLY=only.some(r=>i>=r.start&&i<r.start+r.count);v.fromBufferAttribute(at.position,i).applyMatrix4(mw);n.fromBufferAttribute(at.normal,i).applyMatrix3(nm).normalize();
     const w={};if(HEADONLY)w[N.indexOf('Head')]=1;else for(let k=0;k<4;k++){const x=at.skinWeight.getComponent(i,k);if(x>0){const b=map[at.skinIndex.getComponent(i,k)];w[b]=(w[b]||0)+x}}
@@ -46,20 +49,20 @@ function avatar(name,file,mats,scale,opts={}){const vert=null;
   p1.forEach(p=>{p.y-=lo;p.multiplyScalar(G)});
   // first person: the player lives with her hands and sleeves, so those get curved subdivision (split edges only where both ends are arm)
   if(opts.arms){for(let pass=0;pass<2;pass++){const re=pass?/Hand|Finger/:/Hand|Finger|Fore|Arm/,aw=i=>{let w=0;for(let k=0;k<4;k++)if(re.test(N[ji[i*4+k]]))w+=wt[i*4+k];return w>.6};
-    const nP=[],nN=[],nU=[],nJ=[],nW=[],ng=[];const get=i=>({p:[pos[i*3],pos[i*3+1],pos[i*3+2]],n:[nor[i*3],nor[i*3+1],nor[i*3+2]],u:[uvG(i,0),uvG(i,1)],w:[0,1,2,3].map(k=>[ji[i*4+k],wt[i*4+k]]).filter(x=>x[1]>0),a:aw(i)});
+    const nP=[],nN=[],nU=[],nJ=[],nW=[],nC=[],ng=[];const get=i=>({p:[pos[i*3],pos[i*3+1],pos[i*3+2]],n:[nor[i*3],nor[i*3+1],nor[i*3+2]],u:[uvG(i,0),uvG(i,1)],w:[0,1,2,3].map(k=>[ji[i*4+k],wt[i*4+k]]).filter(x=>x[1]>0),a:aw(i),c:cA?cA[i]:1});
     const mid=(a,b)=>{const m=a.p.map((x,i)=>(x+b.p[i])/2),pr=c=>{const d=m.reduce((s,x,i)=>s+(x-c.p[i])*c.n[i],0);return m.map((x,i)=>x-d*c.n[i])},A=pr(a),B=pr(b),q=m.map((x,i)=>x*.4+(A[i]+B[i])*.3);let n=a.n.map((x,i)=>x+b.n[i]);const l=Math.hypot(...n)||1;n=n.map(x=>x/l);const o={};for(const c of[a,b])for(const[j,w]of c.w)o[j]=(o[j]||0)+w/2;let e=Object.entries(o).map(([j,w])=>[+j,w]).sort((x,y)=>y[1]-x[1]).slice(0,4),t=e.reduce((s,x)=>s+x[1],0);return{p:q,n,u:[(a.u[0]+b.u[0])/2,(a.u[1]+b.u[1])/2],w:e.map(x=>[x[0],x[1]/t]),a:a.a&&b.a}};
-    const out=c=>{nP.push(...c.p);nN.push(...c.n);nU.push(...c.u);for(let k=0;k<4;k++){nJ.push(c.w[k]?.[0]||0);nW.push(c.w[k]?.[1]||0)}};
+    const out=c=>{nP.push(...c.p);nN.push(...c.n);nU.push(...c.u);nC.push(c.c??1);for(let k=0;k<4;k++){nJ.push(c.w[k]?.[0]||0);nW.push(c.w[k]?.[1]||0)}};
     for(const r of g0){const st=nP.length/3;for(let i=r.start;i<r.start+r.count;i+=3){let v=[get(i),get(i+1),get(i+2)],s=[0,1,2].map(k=>v[k].a&&v[(k+1)%3].a),c=s.filter(x=>x).length;if(!c){v.forEach(out);continue}
       if(c===3){const m=[0,1,2].map(k=>mid(v[k],v[(k+1)%3]));[v[0],m[0],m[2],m[0],v[1],m[1],m[2],m[1],v[2],m[0],m[1],m[2]].forEach(out)}
       else{let k=c===1?s.indexOf(true):s.indexOf(false);if(c===1){const[a,b,d]=[v[k],v[(k+1)%3],v[(k+2)%3]],m=mid(a,b);[a,m,d,m,b,d].forEach(out)}else{const[a,b,d]=[v[k],v[(k+1)%3],v[(k+2)%3]],m=mid(b,d),n=mid(d,a);[a,b,m,a,m,n,n,m,d].forEach(out)}}}
       ng.push({start:st,count:nP.length/3-st,materialIndex:r.materialIndex})}
-    pos=Float32Array.from(nP);nor=Float32Array.from(nN);uvA=Float32Array.from(nU);ji=Uint8Array.from(nJ);wt=Float32Array.from(nW);g0=ng}}
+    pos=Float32Array.from(nP);nor=Float32Array.from(nN);uvA=Float32Array.from(nU);ji=Uint8Array.from(nJ);wt=Float32Array.from(nW);cA=Float32Array.from(nC);g0=ng}}
   // dedupe per material
-  const prims=[];const key=new Map();const VP=[],VN=[],VU=[],VJ=[],VW=[];
-  mats.forEach((m,mi)=>{const idx=[];if(!m.skip)for(const r of g0)if(r.materialIndex===mi)for(let i=r.start;i<r.start+r.count;i++){
+  const prims=[];const key=new Map();const VP=[],VN=[],VU=[],VJ=[],VW=[],VC=[],span=[];
+  mats.forEach((m,mi)=>{const idx=[],v0=VP.length/3;if(!m.skip)for(const r of g0)if(r.materialIndex===mi)for(let i=r.start;i<r.start+r.count;i++){
       const wq=[0,1,2,3].map(k=>Math.round(wt[i*4+k]*255));wq[0]+=255-wq.reduce((x,y)=>x+y);
-      const f=[...pos.slice(i*3,i*3+3)].map(x=>Math.round(x*2e4)),nn=[...nor.slice(i*3,i*3+3)].map(x=>Math.round(x*127)),u=[uvG(i,0),1-uvG(i,1)],kk=f+'|'+nn.map(x=>x>>3)+'|'+u.map(x=>Math.round(x*8192))+'|'+mi;
-      let j=key.get(kk);if(j===undefined){j=VP.length/3;key.set(kk,j);VP.push(...f.map(x=>x/2e4));VN.push(...nn,0);VU.push(...u);VJ.push(...ji.slice(i*4,i*4+4));VW.push(...wq)}idx.push(j)}prims.push(idx)});
+      const f=[...pos.slice(i*3,i*3+3)].map(x=>Math.round(x*2e4)),nn=[...nor.slice(i*3,i*3+3)].map(x=>Math.round(x*127)),u=[uvG(i,0),1-uvG(i,1)],kk=f+'|'+nn.map(x=>x>>3)+'|'+u.map(x=>Math.round(x*8192))+'|'+mi+(m.ao?'|'+Math.round(cA[i]*255):'');
+      let j=key.get(kk);if(j===undefined){j=VP.length/3;key.set(kk,j);VP.push(...f.map(x=>x/2e4));VN.push(...nn,0);VU.push(...u);VJ.push(...ji.slice(i*4,i*4+4));VW.push(...wq);if(m.ao){const q=Math.round(Math.min(1,cA[i])*255);VC.push(q,q,q,255)}}idx.push(j)}prims.push(idx);span.push([v0,VP.length/3-v0])});
   let ul=1e9,uh=-1e9;VU.forEach(x=>{ul=Math.min(ul,x);uh=Math.max(uh,x)});
   // glb
   const J={asset:{version:'2.0',generator:'garage actors',copyright:'Microsoft Rocketbox (MIT), modified'},scene:0,scenes:[{nodes:[0,1]}],nodes:[],meshes:[{primitives:[]}],skins:[],accessors:[],bufferViews:[],images:[],textures:[],samplers:[{magFilter:9729,minFilter:9987,wrapS:10497,wrapT:10497}],materials:[],buffers:[{}]};
@@ -69,8 +72,9 @@ function avatar(name,file,mats,scale,opts={}){const vert=null;
   const A={POSITION:acc(new Float32Array(VP),5126,'VEC3',nV,{min:mn,max:mx}),NORMAL:acc(new Int8Array(VN),5120,'VEC3',nV,{normalized:true},{byteStride:4}),TEXCOORD_0:acc(new Float32Array(VU),5126,'VEC2',nV),JOINTS_0:acc(new Uint8Array(VJ),5121,'VEC4',nV),WEIGHTS_0:acc(new Uint8Array(VW),5121,'VEC4',nV,{normalized:true})};
   J.extensionsUsed=['KHR_mesh_quantization','EXT_texture_webp'];
   const img={},T=f=>{if(!f)return;if(!(f in img)){const w=/webp$/.test(f);J.images.push({bufferView:bv(fs.readFileSync(TMP+f)),mimeType:w?'image/webp':'image/jpeg'});J.textures.push(w?{sampler:0,extensions:{EXT_texture_webp:{source:J.images.length-1}}}:{sampler:0,source:J.images.length-1});img[f]=J.textures.length-1}return{index:img[f]}};
-  mats.forEach((m,i)=>{if(!prims[i].length)return;J.materials.push({name:m.name,doubleSided:!!m.ds,...(m.mask?{alphaMode:'MASK',alphaCutoff:m.mask}:{}),pbrMetallicRoughness:{baseColorTexture:T(m.col),metallicRoughnessTexture:T(m.rgh),metallicFactor:0,roughnessFactor:m.r??1},normalTexture:m.nor&&{...T(m.nor),scale:m.ns??1}});
-    J.meshes[0].primitives.push({attributes:A,indices:acc(new Uint16Array(prims[i]),5123,'SCALAR',prims[i].length),material:J.materials.length-1})});
+  mats.forEach((m,i)=>{if(!prims[i].length)return;J.materials.push({name:m.name,doubleSided:!!m.ds,...(m.mask?{alphaMode:'MASK',alphaCutoff:m.mask}:{}),pbrMetallicRoughness:{baseColorTexture:T(m.col),metallicRoughnessTexture:T(m.rgh),metallicFactor:0,roughnessFactor:m.r??1},...(m.em?{emissiveTexture:T(m.em),emissiveFactor:[1,1,1]}:{}),normalTexture:m.nor&&{...T(m.nor),scale:m.ns??1}});
+    let At=A;if(m.ao){const[v0,n]=span[i];At={};for(const k in A){const q={...J.accessors[A[k]],byteOffset:v0*({POSITION:12,NORMAL:4,TEXCOORD_0:8,JOINTS_0:4,WEIGHTS_0:4}[k]),count:n};if(q.min){q.min=[1e9,1e9,1e9];q.max=[-1e9,-1e9,-1e9];for(let j=v0*3;j<(v0+n)*3;j++){q.min[j%3]=Math.min(q.min[j%3],VP[j]);q.max[j%3]=Math.max(q.max[j%3],VP[j])}}J.accessors.push(q);At[k]=J.accessors.length-1}At.COLOR_0=acc(new Uint8Array(VC),5121,'VEC3',n,{normalized:true},{byteStride:4});prims[i]=prims[i].map(x=>x-v0)}
+    J.meshes[0].primitives.push({attributes:At,indices:acc(new Uint16Array(prims[i]),5123,'SCALAR',prims[i].length),material:J.materials.length-1})});
   J.nodes.push({name:name+'_mesh',mesh:0,skin:0});
   N.forEach((n,i)=>{const j=P[i];const q=j<0?q0[i]:q0[j].clone().invert().multiply(q0[i]),p=j<0?p1[i]:p1[i].clone().sub(p1[j]).applyQuaternion(q0[j].clone().invert());const c=P.map((x,k)=>x===i?k+1:0).filter(x=>x);J.nodes.push({name:n,translation:p.toArray(),rotation:q.normalize().toArray(),...(c.length?{children:c}:{})})});
   const ib=new Float32Array(N.length*16);N.forEach((n,i)=>new M().compose(p1[i],q0[i],new V(1,1,1)).invert().toArray(ib,i*16));
@@ -82,12 +86,17 @@ function avatar(name,file,mats,scale,opts={}){const vert=null;
 }
 const tri=(n,m)=>({name:n,col:m+'_col.jpg',nor:m+'_nor.jpg',rgh:m+'_rgh.jpg'}),tri2=(n,m)=>({name:n,col:m+'_col.webp',nor:m+'_nor.webp',rgh:m+'_rgh.jpg'});
 const which=process.argv.slice(2),go=n=>!which.length||which.includes(n);
-if(go('mother'))avatar('mother','Female_Adult_14__Female_Adult_14.fbx',[tri2('m_body','mother_body'),tri('m_head','mother_head'),{skip:1} /* hair cards: printed dark slots over the solid hair cap from behind, dropped */],{},{arms:1});
+const web=(n,c,m,x={})=>({name:n,col:c+'_col.webp',nor:m+'_nor.'+(x.nw?'webp':'jpg'),rgh:(x.r0||c)+'_rgh.jpg',...x});
+// index: 0 body, 1 head, 2 hair, then the added parts
+if(go('mother'))avatar('mother','Female_Adult_09__Female_Adult_09.fbx',[web('m_body','mother_body','mother_body',{nw:1}),web('m_head','mother_head','mother_face'),{name:'m_cards',skip:1},{name:'m_bag',col:'mother_bag_col.jpg',nor:'mother_bag_nor.jpg',rgh:'mother_bag_rgh.jpg'},{name:'m_strap',col:'mother_strap_col.jpg',nor:'mother_bag_nor.jpg',rgh:'mother_bag_rgh.jpg',ds:1},{name:'m_wire',col:'mother_wire_col.jpg',rgh:'mother_wire_rgh.jpg'}],
+ {Head:[1.03,.98,.96],Spine:[1,.96,.97],Spine1:[1,.95,.96],Spine2:[1,.96,.96],Arm:[1,.95,.95],Fore:[1,.95,.95],Thigh:[1.02,.95,.95],Calf:[1.03,.95,.95]},{arms:1,face:'Business_Female_03__Business_Female_03.fbx',drop:(u,y,h)=>u>.28&&u<.358&&y>.915&&h>138,head:'raw_face/Sports_Female_02_facial.fbx',extra:extras.mother});
+if(go('monster'))avatar('monster','Male_Adult_20__Male_Adult_20.fbx',[{name:'d_body',col:'dark_body_col.webp',nor:'dark_body_nor.jpg',rgh:'dark_body_rgh.jpg',mask:.5,ds:1},{name:'d_head',col:'dark_head_col.webp',nor:'dark_face_nor.jpg',rgh:'dark_head_rgh.jpg',em:'dark_head_em.jpg'},{name:'d_hair',skip:1,col:'mother_hair_col.webp',rgh:'mother_bag_rgh.jpg',r:.86,mask:.35,ds:1},{name:'d_nail',col:'dark_nail_col.jpg',rgh:'dark_nail_rgh.jpg'}],
+ {Head:[1.03,.98,.96],Neck:[1.12,.9,.9],Thigh:[1.10,.90,.88],Calf:[1.20,.86,.84],Spine1:[1.06,1,1],Spine2:[1.05,1,1],Arm:[1.10,.92,.92],Fore:[1.34,.82,.80],Hand:[1.16,.88,.86],Finger:[1.5,.82,.82],off:{Head:[1.35,1,1]}},{head:'raw_face/Sports_Female_02_facial.fbx',face:'Business_Female_03__Business_Female_03.fbx',masc:1,extra:extras.dark,hood:TMP+'dark_hood.raw'});
 // toddlers: whole body down, head kept large, limbs a little shorter and rounder (x is along the bone)
 if(go('girl'))avatar('girl','Female_Child_01__Female_Child_01.fbx',[tri('g_body','girl_body'),tri('g_head','girl_head')],{global:.70,Head:1.22,off:{Head:[.85,1,1]},Neck:[.8,1.06,1.06],Thigh:[.88,1.12,1.12],Calf:[.86,1.12,1.12],Arm:[.9,1.12,1.12],Fore:[.86,1.12,1.12],Hand:[1,1.05,1.05],Foot:[1.02,1.02,1.08]});
 if(go('boy'))avatar('boy','Male_Child_01__Male_Child_01.fbx',[tri('b_body','boy_body'),tri('b_head','boy_head')],{global:.585,Head:1.42,off:{Head:[.7,1,1]},Neck:[.7,1.15,1.15],Spine1:[.95,1.05,1.05],Thigh:[.78,1.2,1.2],Calf:[.76,1.2,1.2],Arm:[.84,1.2,1.2],Fore:[.8,1.2,1.2],Hand:[1,1.12,1.12],Foot:[1.05,1.08,1.12]});
 // the surgeon: long shins, forearms, neck and fingers, narrow hips and small head
-if(go('monster'))avatar('monster','Medical_Male_05__Medical_Male_05.fbx',[{...tri('x_body','monster_body'),ds:true},tri('x_head','monster_head'),{...tri('x_mask','monster_mask'),ds:true}],
+if(go('surgeon'))avatar('surgeon','Medical_Male_05__Medical_Male_05.fbx',[{...tri('x_body','monster_body'),ds:true},tri('x_head','monster_head'),{...tri('x_mask','monster_mask'),ds:true}],
  {global:1.0,Thigh:[1.20,.90,.86],Calf:[1.42,.84,.80],Foot:[1.05,1.12,1.0],Toe0:[1.15,1,1],Spine:[1.1,.96,.92],Spine1:[1.14,.96,.92],Spine2:[1.10,.98,.98],Neck:[1,.92,.92],Head:[1.06,.98,.92],off:{Head:[3.1,1,1]},Clav:[1.06,1,1],Arm:[1.16,.86,.84],Fore:[1.58,.80,.78],Hand:[1.22,.9,.86],Finger:[1.62,.82,.82]},
  {headOnly:2});
 /* ---------- clips ---------- */
@@ -99,9 +108,10 @@ const list=[ // name, file, fps, loop, [t0,t1], idle crossfade s
  ['f_start','an/f_walk_start',30,0],['f_stop','an/f_walk_stop',30,0],['fr_stop','an/f_run_stop',30,0],
  ['mw_drunk','an/m_walk_drunk',30,1],['mw_bruised','an/m_walk_bruised',30,1],['mr_inj','an/m_run_injured',30,1],['mr_fast','an/m_run_fast_01',30,1],['mw_slow','an/m_walk_slow_01',30,1],
  ['mi_drunk','an/m_idle_drunk_01',15,2,[3,15]],['mi_drunk2','an/m_idle_drunk_02',15,2,[6,16]],['mc','an/m_crouch_idle',15,1],
- ['s_look','an2/f_sit_chair_idle_look_around',15,1],['s_idle','an2/f_sit_chair_idle_neutral_01',12,2,[1,11]],['s_nerv','an2/m_sit_chair_idle_nervous_01',15,2,[2,10]]];
+ ['s_look','an2/f_sit_chair_idle_look_around',15,1],['s_idle','an2/f_sit_chair_idle_neutral_01',12,2,[1,11]],['s_nerv','an2/m_sit_chair_idle_nervous_01',15,2,[2,10]],
+ ['fr_ext','raw_new/f_run_extremefemale',30,1]];
 const head=[],body=[];let off=0;
-for(const[name,f,fps,loop,win,]of list){const o=load(R+'raw/'+f+'.fbx');const c=o.animations[0],mx=new THREE.AnimationMixer(o);const ac=mx.clipAction(c);ac.setLoop(THREE.LoopOnce);ac.clampWhenFinished=true;ac.play();
+for(const[name,f,fps,loop,win,]of list){const o=load(R+(/^raw_new/.test(f)?'':'raw/')+f+'.fbx');const c=o.animations[0],mx=new THREE.AnimationMixer(o);const ac=mx.clipAction(c);ac.setLoop(THREE.LoopOnce);ac.clampWhenFinished=true;ac.play();
   const b=skel(o),hip=b.Bip01?1:1;let[t0,t1]=win||[0,c.duration];const n=Math.round((t1-t0)*fps)+1;const fr=[];
   const rest=name[0]==='m'?89.5:92.3; // hip height of the avatar family the clip was captured on
   let root0=null,rootN=null;

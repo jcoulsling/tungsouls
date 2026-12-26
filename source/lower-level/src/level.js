@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { MAP } from './map.js';
 import { glb } from './assets.js';
-import { photo, skin, MATS } from './mats.js'; import { makeStairs } from './stairs.js';
+import { photo, skin, MATS } from './mats.js'; import { makeStairs } from './stairs.js'; import { makeCampus } from './campus.js';
 const V = THREE.Vector3;
 // box with uv in world metres on every face
 export function wbox(x0, y0, z0, x1, y1, z1) { if (x1 < x0) [x0, x1] = [x1, x0];
@@ -130,7 +130,8 @@ export async function makeLevel(scene) {
       F.forEach((f, i) => { const o = k.f[i] = e(k.f[i], s.on[i] ? 0 : 1, 14); f.visible = vis; f.position.z = z0[i] + o * .042; f.rotation.x = o * .42; }); k.l = e(k.l, s.power ? 1 : 0, 9); N.fb_lever.rotation.x = -.55 + k.l * 1.1; k.v = e(k.v, s.wired ? s.load : 0, 7); N.fb_fill.scale.y = Math.max(.001, k.v); gm.emissive.set(s.over ? '#ff2a12' : s.ok ? '#fff0c8' : '#ff8a1c'); gm.emissiveIntensity = k.v > .004 ? 1.5 : 0; } }; fuse.set({ open: false, pry: 0, tape: 0, wired: false, on: [], load: 0 }, 9); }
   // ---- places to look
   const caches = []; for (const q of MAP.caches) { const o = await put(q.m, M[q.m], q.x, q.y || 0, q.z, q.r || 0, q.w ? 1.15 : 1); caches.push({ x: q.x, z: q.z, y: q.w ? 1.45 : .25, root: o, w: q.w }); }
-  return { root, meshes, stairs, mask, fixtures, cars, shutter, elevator: props.lift[0], breaker: props.meter[0], fuse, exitSigns, solids, props, kennel, lifts, sensor, caches, update(dt, s) {} };
+  const campus = MAP.study ? await makeCampus({ put, wbox, smooth, fold, bus: stairs.bus, busSolid: stairs.bus.solid }) : null; if (campus) scene.add(campus.root);
+  return { root, meshes, stairs, campus, mask, fixtures, cars, shutter, elevator: props.lift[0], breaker: props.meter[0], fuse, exitSigns, solids, props, kennel, lifts, sensor, caches, update(dt, s) {} };
 }
 // real paint: dusty clear-coat over the model's own panels, photo grime on top
 function paintCar(o, c, lamps) {

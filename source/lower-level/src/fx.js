@@ -26,13 +26,6 @@ export function makeFx({ scene, MAP, level, U, tier, torch }) {
     } }); return api;
 }
 
-// ---- rain you only see where a lamp catches it
-export function makeRain({ scene, MAP, U, tier }) {
-  const S = MAP.stairs, N = 900, g = new THREE.BufferGeometry(), p = new Float32Array(N * 6), e = new Float32Array(N * 2); for (let i = 0; i < N; i++) { const a = [Math.random(), Math.random(), Math.random()]; p.set(a, i * 6); p.set(a, i * 6 + 3); e[i * 2 + 1] = 1; } g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('e', new THREE.BufferAttribute(e, 1));
-  const m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uC: { value: new THREE.Vector3 }, uTime: U.uTime, uPT: U.uPT, uP0: U.uP0, uP1: U.uP1, uHeroAx: U.uHeroAx, uL: { value: new THREE.Vector4((MAP.exit.x ?? MAP.size.x), MAP.exit.s || 1, S.door + .4, 0) } }, vertexShader: `precision highp sampler3D;uniform sampler3D uPT;uniform vec4 uP0,uP1,uHeroAx,uL;uniform vec3 uC;uniform float uTime;attribute float e;varying vec3 c;
-  void main(){const vec3 B=vec3(11.,6.5,11.);float sp=6.+2.5*fract(position.x*37.);vec3 w=position*B+vec3(uTime*.7,-uTime*sp,uTime*.35);w=mod(w-uC+B*.5,B)-B*.5+uC;w+=e*vec3(-.012,.11,-.006)*(sp/7.);vec3 h=(w-uP0.xyz)/uP1.xyz;vec3 l=texture(uPT,vec3((h.x+.5)/uP0.w,(clamp(h.y,0.,uP1.w-1.)+.5)/(2.*uP1.w),(h.z+.5)/uHeroAx.w)).rgb;float u=(w.x-uL.x)*uL.y;vec4 v=viewMatrix*vec4(w,1.);float z=-v.z;c=(l*.05/(1.+l*.12)+vec3(.0025,.0035,.006))*step(uL.z,u)*step(0.,w.y)*smoothstep(.5,2.,z)*smoothstep(6.5,3.5,z)*(1.-e*.7);gl_Position=projectionMatrix*v;}`, fragmentShader: 'varying vec3 c;void main(){gl_FragColor=vec4(c,1.);}' });
-  const q = new THREE.LineSegments(g, m); q.frustumCulled = false; q.userData.noRefl = 1; q.renderOrder = 6; scene.add(q); return { mesh: q, update(cam) { m.uniforms.uC.value.copy(cam.position); q.visible = (cam.position.x - m.uniforms.uL.value.x) * m.uniforms.uL.value.y > S.door - 3; g.setDrawRange(0, 2 * Math.min(N, tier().motes * 2)); } };
-}
 // ---- the glass door: cracks run out from where he hits it, then it comes out in pieces that fall and skitter down the real steps
 export function makeGlass({ scene, MAP, level }) {
   const S = MAP.stairs, E = MAP.exit, es = E.s || 1, X = E.x ?? MAP.size.x, D = level.stairs.door, k = { value: 0 }, m = D.glass.material.clone(); D.glass.material = m; m.name = 'st_glass_cracked';

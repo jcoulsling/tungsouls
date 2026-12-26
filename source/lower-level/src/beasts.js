@@ -2,6 +2,7 @@
 import { Sim, fwd, yawTo, Nav } from './sim.js';
 const PI = Math.PI, cl = (v, a, b) => v < a ? a : v > b ? b : v, wrap = a => { a = (a + PI) % (2 * PI); return a < 0 ? a + PI : a - PI; }, app = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d), H = Math.hypot;
 const TUNES = { pig: { chase: 2.65, wander: .75, search: 1.5 }, husky: { chase: 2.9, wander: 1.0, search: 1.8 }, xolo: { chase: 2.8, wander: .95, search: 1.7 } }, R = { pig: .3, husky: .26, xolo: .24 };
+import { runLeg } from './run.js';
 export class BeastSim extends Sim {
   reset(cp) {
     const B = this.MAP.beasts, K = this.MAP.kennel; if (!this.navB) this.navB = new Nav(this.MAP, this.solids, .34);
@@ -10,7 +11,7 @@ export class BeastSim extends Sim {
     if (!keep) { const p = B.pigs; this.beasts = [mk('pig', p[0].x, p[0].z, { pig: 1, penned: 1, yaw: 0 }), mk('pig', p[1].x, p[1].z, { pig: 2, penned: 1, yaw: 2.4 }), ...B.roam.map(q => mk(q.kind, q.x, q.z))]; this.ken = { ph: 0, t: 0 }; this.pen(false); }
     else { // back to the last safe moment: what was bitten stays bitten, but starts far away
       for (const a of this.beasts) { a.path = null; a.det = a.stun = 0; a.speed = 0; if (a.infect > 0 && !a.gone) { a.infect = 1; a.mode = 'wander'; a.wait = 11 + this.rnd() * 6; let bd = -1; for (const [x, z] of this.MAP.roam) { const d = Math.min(26, H(x - cp.x, z - cp.z)) + this.rnd() * 5; if (d > bd) { bd = d; a.x = x; a.z = z; } } } } if (this.ken.ph < 7 && this.ken.ph > 1) this.kennelDone(); }
-    this.bug = { x: 0, z: 0, y: 0, yaw: 0, speed: 0, mode: 'gone', hp: 3, t: 0, wait: this.ken.ph >= 7 ? 14 : 1e9, target: null, path: null, pi: 0, rep: 0 }; this.pickM(); if (cp?.top) super.lockDoor();
+    this.bug = { x: 0, z: 0, y: 0, yaw: 0, speed: 0, mode: 'gone', hp: 3, t: 0, wait: this.ken.ph >= 7 ? 14 : 1e9, target: null, path: null, pi: 0, rep: 0 }; this.pickM(); if (cp?.top) super.lockDoor(); else if (cp?.road) { super.road(); if (cp.leg) { this.cp = { ...cp, seen: 1 }; runLeg(this, cp.leg); } } else if (cp?.up) { this.pickRider?.(); this.M.mode = 'away'; this.M.wait = 0; }
   }
   pen(open) { const K = this.level?.kennel, k = this.ken; if (!K) return; k.div = k.div ?? 0; for (const n of ['divider', 'gateL', 'gateR']) K[n].solid.off = open; this.nav.build(); this.navB.build(); }
   solid(n, on) { const K = this.level?.kennel; if (K) { K[n].solid.off = !on; this.nav.build(); this.navB.build(); } }

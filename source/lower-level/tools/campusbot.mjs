@@ -1,0 +1,3 @@
+import {chromium} from 'playwright';const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});const p=await b.newPage({viewport:{width:320,height:200}});p.on('pageerror',e=>console.log('ERR',e.stack));await p.goto('file://'+process.cwd()+'/plain.html');await p.waitForFunction('G.ready||G.error',null,{timeout:200000});
+for(const an of (process.env.K||'0,1').split(',').map(Number))for(const via of ['road','stairs'])for(const o of [{tap:.17,side:1},{tap:.3,think:.4,side:-1},{tap:.5,think:.8,side:1},{tap:0,think:1,side:-1}])console.log(await p.evaluate(([a,o])=>{try{return G.campus(a,3,o)}catch(e){return e.stack}},[an,{...o,via}]));
+await b.close();

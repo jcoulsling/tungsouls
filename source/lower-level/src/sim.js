@@ -2,6 +2,7 @@
 import { roomsReset, roomsSave, roomsStep, roomSpots, roomUse, guard } from './rooms.js';
 import { careReset, careStep, careDo, careLock, careBang, meters, front } from './care.js';
 const PI = Math.PI, cl = (v, a, b) => v < a ? a : v > b ? b : v, wrap = a => { a = (a + PI) % (2 * PI); return a < 0 ? a + PI : a - PI; }, app = (v, t, d) => v < t ? Math.min(t, v + d) : Math.max(t, v - d);
+import { runReset, runStart, runStep, runLeg, runChase } from './run.js';
 import { phoneDo, phoneStep, phoneReset } from './phone.js';
 export const fwd = y => [-Math.sin(y), -Math.cos(y)], yawTo = (dx, dz) => Math.atan2(-dx, -dz);
 const HB = 1.08, FR = .2, RS = .47, RM = .27; // handle distance, front circle offset, stroller radius, person radius
@@ -29,15 +30,15 @@ export class Sim {
   ground(x, z) { const T = this.MAP.stairs, R = this.MAP.exit.rise; if (!T) return 0; const [u, v] = this.uv(x, z); if (u < T.land || Math.abs(v) > T.w / 2 + .9 || u >= T.foot) return this.height(x, z); return Math.max(0, R - R / T.steps * (1 + Math.floor((u - T.land) / T.tread))); }
   constructor(MAP, solids, lightAt = () => .3, seed = 5, ex = {}) { Object.assign(this, ex); this.MAP = MAP; this.solids = solids; this.lightAt = lightAt; this.nav = new Nav(MAP, solids); this.sd = seed; this.reset(); }
   rnd() { this.sd = (this.sd * 16807) % 2147483647; return this.sd / 2147483647; }
-  reset(cp) {
+  reset(cp) { runReset(this);
     const s = this.MAP.spots, st = cp || { x: s.start.x, z: s.start.z, yaw: s.start.yaw, power: false };
     this.S = { x: st.x, z: st.z, yaw: st.yaw, v: 0, w: 0, bump: 0, dist: 0 }; const f = fwd(st.yaw); this.P = { x: st.x - f[0] * HB, z: st.z - f[1] * HB, yaw: st.yaw, vx: 0, vz: 0, speed: 0, turn: 0, pushing: true, crouch: false, light: true, stam: 1, act: null, actT: 0, handT: 0 };
     let mx = s.monster.x, mz = s.monster.z; if (cp) { let bd = -1; for (const [x, z] of this.MAP.roam) { const d = Math.min(26, Math.hypot(x - st.x, z - st.z)) + this.rnd() * 4; if (d > bd) { bd = d; mx = x; mz = z; } } }
     this.M = { x: mx, z: mz, yaw: 0, speed: 0, mode: 'idle', t: 0, wait: cp ? 11 : TUNE.grace, path: null, pi: 0, det: 0, look: null, goal: null, lost: 0, seen: false, rep: 0, twitch: 0, stalked: 0, know: null };
     this.fuse = st.fuse; this.power = st.power; this.gate = 0; this.gateOn = false; this.seenGate = st.seenGate; phoneReset(this, st); this.fear = .15; this.cry = false; this.cryT = 0; this.over = null; this.t = 0; this.stepT = 0; this.ev = []; this.near = null; this.dread = 0; this.vis = 0; if (st.gate) { this.gate = 1; this.gateOn = true; } for (const q of this.solids) if (q.gate) q.off = !!st.gate; this.nav.build(); this.cp = { ...st, seen: 1 };
-    this.stage = null; this.stT = 0; this.doorK = 0; this.glass = 0; this.wob = 0; this.task = null; this.car = null; this.boost = 0; this.swingT = 0; this.kidAt = null; this.kids = { older: { at: 'seat' }, younger: { at: 'seat' } }; if (this.doors) { const D = this.doors; D.shut.off = D.lip.off = true; D.left.off = D.right.off = false; } roomsReset(this, st); this.cp.hide = st.hide; this.dark = false; careReset(this, cp); if (st.top && this.doors) this.lockDoor(); else if (st.road) this.road(); else if (st.up) { this.stage = 'door'; this.pickRider?.(); this.M.mode = 'away'; this.M.wait = 0; this.upAt = 16; }
+    this.stage = null; this.stT = 0; this.doorK = 0; this.glass = 0; this.wob = 0; this.task = null; this.car = null; this.boost = 0; this.swingT = 0; this.kidAt = null; this.kids = { older: { at: 'seat' }, younger: { at: 'seat' } }; if (this.doors) { const D = this.doors; D.shut.off = D.lip.off = true; D.left.off = D.right.off = false; } roomsReset(this, st); this.cp.hide = st.hide; this.dark = false; careReset(this, cp); if (st.top && this.doors) this.lockDoor(); else if (st.road) { this.road(); if (st.leg) { this.cp = { ...st, seen: 1 }; runLeg(this, st.leg); } } else if (st.up) { this.stage = 'door'; this.pickRider?.(); this.M.mode = 'away'; this.M.wait = 0; this.upAt = 16; }
   }
-  setStage(s) { this.stage = s; this.stT = 0; this.emit('stage', s); }
+  setStage(s) { this.stage = s; if (s === 'run') runStart(this); this.stT = 0; this.emit('stage', s); }
   lockDoor() { const D = this.doors; D.shut.off = false; D.lip.off = false; this.doorK = 0; this.glass = 0; this.kids = { older: { at: 'seat' }, younger: { at: 'seat' } }; careLock(this); this.setStage('top'); this.emit('lock'); this.phone.left = this.phone.ring = 0; this.phone.up = false; const M = this.M, [u] = this.uv(M.x, M.z), [mx, mz] = this.xz(u > 7.8 && u < 16.4 ? u : 8.6, u > 7.8 && u < 16.4 ? this.uv(M.x, M.z)[1] : -2.2); if (M.mode !== 'gone') { M.x = mx; M.z = mz; } M.wait = 0; M.mode = 'behind'; M.hold = u > 7.8 && u < 16.6 ? .8 : 5; M.hit = 0; M.speed = 0; this.gone = 0; const S = this.S; this.cp = { x: S.x, z: S.z, yaw: S.yaw, power: this.power, ...roomsSave(this), top: true }; }
   finale(dt, I, wx, wz, mag) { // returns true when it has moved her itself
     const P = this.P, S = this.S, T = this.MAP.stairs, k = this.kids, west = this.MAP.exit.s || 1; this.stT += dt; const yawOut = yawTo(west, 0);
@@ -64,12 +65,12 @@ export class Sim {
     else if (this.stage === 'up') go('lift', .75, () => { k.older.at = 'arm'; this.setStage('carry2'); }, yawTo(this.kidPos()[0] - P.x, this.kidPos()[1] - P.z));
     else if (this.stage === 'carry2') go('strapO', .95, () => { k.older.at = 'seat'; P.pushing = true; const f = fwd(S.yaw); P.x = S.x - f[0] * HB; P.z = S.z - f[1] * HB; P.yaw = S.yaw; this.setStage('run'); }); }
   road() { // out through the lit room: a side door on the same street
-    const S = this.S, P = this.P, [x, z] = this.xz(25.3, 6.6); this.job = null; this.upstairs = false; this.C.hold = this.C.mode = null; this.kids = { older: { at: 'seat' }, younger: { at: 'seat' } }; S.x = x; S.z = z; S.yaw = P.yaw = 0; S.v = 0; P.x = x; P.z = z + HB; P.pushing = true; P.crouch = false; this.glass = 0; if (this.doors) { this.doors.shut.off = false; } careLock(this); this.setStage('run'); this.pickRider?.(); const M = this.M; [M.x, M.z] = this.xz(24.6, 8.1); M.mode = 'out'; M.hold = 3.4; M.wait = 0; M.speed = 0; M.guard = false; M.yaw = 0; this.cp = { x: S.x, z: S.z, yaw: 0, power: true, ...roomsSave(this), up: false, road: true }; this.emit('road');
+    const S = this.S, P = this.P, [x, z] = this.xz(25.3, 6.6); this.job = null; this.upstairs = false; this.C.hold = this.C.mode = null; this.kids = { older: { at: 'seat' }, younger: { at: 'seat' } }; S.x = x; S.z = z; S.yaw = P.yaw = 0; S.v = 0; P.x = x; P.z = z + HB; P.pushing = true; P.crouch = false; this.glass = 0; if (this.doors) { this.doors.shut.off = false; } careLock(this); this.setStage('run'); this.pickRider?.(); const M = this.M; [M.x, M.z] = this.xz(24.6, 8.1); M.mode = 'out'; M.hold = 3.6; M.wait = 0; M.speed = 0; M.guard = false; M.yaw = 0; this.cp = { x: S.x, z: S.z, yaw: 0, power: true, ...roomsSave(this), up: false, road: true }; this.emit('road');
   }
   kidPos() { return this.kidAt || this.xz(this.MAP.stairs.land - .55, -this.MAP.stairs.w / 2 + .55); }
   behind(dt) { // the thing on the other side of the glass, then on this side of it
     const M = this.M, P = this.P, S = this.S, T = this.MAP.stairs, [u, v] = this.uv(M.x, M.z), to = yawTo(this.MAP.exit.s || 1, 0), turn = (y, r) => { M.yaw = wrap(M.yaw + cl(wrap(y - M.yaw) * r, -r, r) * dt); }; M.t += dt; M.hit = Math.max(0, (M.hit || 0) - dt * 3); const dx = P.x - M.x, dz = P.z - M.z, d = Math.hypot(dx, dz); this.dread = cl(1.1 - d / 15, 0, 1); M.twitch = .6 + this.dread * .4; M.look = [P.x, P.z];
-    if (M.mode === 'away' || M.mode === 'out') { M.speed = 0; this.dread = 0; if (M.mode === 'out' && (M.hold -= dt) <= 0) { M.mode = 'chase'; this.emit('chase'); } return; }
+    if (M.mode === 'away' || M.mode === 'out') { M.speed = 0; this.dread = 0; if (M.mode === 'out' && (M.hold -= dt) <= 0 && (d > 5 || M.hold < -5.5)) { M.mode = 'chase'; this.emit('chase'); } return; }
     if (M.mode === 'arrive') { turn(to, 3); if (M.t > 1.5) { M.mode = 'chase'; this.emit('chase'); } return; }
     if (M.mode === 'behind') { M.hold -= dt; turn(to, 3); if (M.hold > 0) { M.speed = 0; return; } const g = T.door - .85, s = Math.min(1.35, (g - u) * 3); M.speed = app(M.speed, Math.max(0, s), dt * 5); const n = this.xz(u + M.speed * dt, v * (1 - dt * 1.6)); M.x = n[0]; M.z = n[1]; if (g - u < .06) { M.mode = 'pound'; M.next = 1.2; M.speed = 0; this.emit('atglass'); } return; }
     if (M.mode === 'pound') { turn(to, 4); const st = this.stage, late = st === 'up' || st === 'carry2'; M.next -= dt; if (M.next <= 0) { M.next = late ? .85 : 2.3 + this.rnd(); M.hit = 1; this.glass = Math.min(late ? .97 : .62, this.glass + (late ? .1 : .045)); this.emit('pound', this.glass); careBang(this); }
@@ -77,6 +78,7 @@ export class Sim {
     if (M.mode === 'burst') { const k = M.t / 1.15; const n = this.xz(T.door - .85 + 1.75 * cl(k, 0, 1), v); M.x = n[0]; M.z = n[1]; M.speed = k < 1 ? 1.5 : 0; if (M.t > 1.75) { M.mode = 'chase'; this.emit('chase'); } return; }
     if (M.mode === 'stun') { M.stun -= dt; M.speed = 0; if (M.stun <= 0) M.mode = 'chase'; return; }
     // loose: straight at her, slower on steps
+    if (this.stage === 'run' && M.mode === 'chase' && runChase(this, dt)) return;
     M.mode = 'chase'; let tx = P.x, tz = P.z; const [pu, pv] = this.uv(P.x, P.z); if (u < T.foot + .3 && pu > T.foot) { const n = this.xz(T.foot + .8, cl(pv, -.9, .9)); tx = n[0]; tz = n[1]; } if (this.kids.older.at === 'top' && this.stage === 'up') [tx, tz] = this.kidPos(); const a = tx - M.x, b = tz - M.z, L = Math.hypot(a, b) || 1, sp = u > T.land - .4 && u < T.foot ? 1.95 : 2.62; M.speed = app(M.speed, sp, dt * 3.2); turn(yawTo(a, b), 6); M.x += a / L * M.speed * dt; M.z += b / L * M.speed * dt; const c = this.fix(M.x, M.z, .24); M.x += c[0]; M.z += c[1];
     if (this.kids.older.at === 'top' && L < 1.3 && this.stage === 'up') this.end('kids'); else if (d < 1.05) this.end('mum');
   }
@@ -120,8 +122,8 @@ export class Sim {
     this.reachables();
     // sound given away by moving
     this.stepT -= dt; const mv = Math.abs(P.speed); if (mv > .2 && this.stepT <= 0) { this.stepT = .45; this.noise(P.x, P.z, P.crouch ? 1.3 : run ? (P.pushing ? 13 : 10) : P.pushing ? 5 : 3.6, 'steps'); }
-    this.world(dt);
-    if (this.MAP.stairs ? this.stage === 'run' && P.pushing && this.goal && Math.hypot(S.x - this.goal.x, S.z - this.goal.z) < 1.9 : P.pushing && (this.MAP.exit.s || 1) * (S.x - (this.MAP.exit.x ?? this.MAP.size.x)) > 5.5) { this.over = 'win'; this.emit('win'); return; }
+    this.world(dt); if (this.stage === 'run') runStep(this, dt);
+    if (this.MAP.stairs ? this.stage === 'run' && P.pushing && this.goal && (Math.hypot(S.x - this.goal.x, S.z - this.goal.z) < 1.9 || this.streetSolids && Math.hypot(Math.max(232 - S.x, 0, S.x - 244.1), Math.max(-49.1 - S.z, 0, S.z + 46.3)) < 1.6) : P.pushing && (this.MAP.exit.s || 1) * (S.x - (this.MAP.exit.x ?? this.MAP.size.x)) > 5.5) { this.over = 'win'; this.emit('win'); return; }
     this.vis = cl((this.lightAt(P.x, P.z) * .75 + .06 + (P.light ? .34 : 0) + (run ? .1 : 0) + (P.pushing ? .06 : 0)) * (P.crouch ? .42 : 1), 0, 1); this.monster(dt);
   }
   monster(dt) {
