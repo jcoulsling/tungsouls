@@ -1,5 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><title>Lower Level</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#000000"><style>/*CSS*/</style></head><body>
 <canvas id="c"></canvas><div id="ui"></div>
+<script>/* The page for when the game cannot start: a sick computer, a round arrow, a number. Plain old script, apart from the game, so it works even where the game's own code does not. Codes: src/boot.js */
+window.FAIL=function(n,again){var o=document.getElementById('fail');if(o)o.parentNode.removeChild(o);if(!n)return;var d=document.createElement('div');d.id='fail';d.innerHTML='<div class="pcx"><svg class="pic" viewBox="0 0 64 64" aria-hidden="true"><path d="M3 6h58v41H3zM25 47h14l3 8H22zM15 55h34v4H15z"/><path class="k" d="M8 11h48v31H8z"/><path class="l" stroke-width="4" d="M17 17l8 8M25 17l-8 8M39 17l8 8M47 17l-8 8M22 37q10-9 20 0"/></svg></div><button aria-label="Try again"><svg class="pic" viewBox="0 0 64 64" aria-hidden="true"><path class="l" stroke-width="8" d="M50 38A19 19 0 1 1 45 18"/><path d="M53 5v23H30z"/></svg></button><span class="code">'+n+'</span>';
+d.getElementsByTagName('button')[0].onclick=function(){if(again)again();else location.replace(location.pathname+'?lite=3&t='+(+new Date()))};document.body.appendChild(d)};</script>
 <!--ASSETS-->
-<script>/*JS*/</script></body></html>
+<script>/*JS*/</script>
+<script>if(!window.G||!G.up)FAIL(window.G?12:11)</script></body></html>

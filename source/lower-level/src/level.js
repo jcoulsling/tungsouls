@@ -17,7 +17,7 @@ function column(x, z, s, h) { // square post with a 3 cm chamfer so its edges ca
   const g = new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.translate(x, 0, z); return wuv(g);
 }
 // painted level band: hand-rolled, chipped, on every wall and post
-const stripe = c => { const q = new THREE.Color(c); return s => { s.fragmentShader = s.fragmentShader.replace('diffuseColor.rgb*=al;', `float sb=smoothstep(.985,1.,vWP.y+(tB.r-.5)*.03)*smoothstep(1.265,1.25,vWP.y+(tB.g-.5)*.03);sb*=smoothstep(.10,.34,tA.g+tB.g*.35)*(.82+tB.r*.3);al=mix(al,vec3(${q.r.toFixed(3)},${q.g.toFixed(3)},${q.b.toFixed(3)})*(.55+tA.g*.7),clamp(sb,0.,1.)*.9);diffuseColor.rgb*=al;`); }; };
+const stripe = c => { const q = new THREE.Color(c); return Object.assign(s => { s.fragmentShader = s.fragmentShader.replace('diffuseColor.rgb*=al;', `float sb=smoothstep(.985,1.,vWP.y+(tB.r-.5)*.03)*smoothstep(1.265,1.25,vWP.y+(tB.g-.5)*.03);sb*=smoothstep(.10,.34,tA.g+tB.g*.35)*(.82+tB.r*.3);al=mix(al,vec3(${q.r.toFixed(3)},${q.g.toFixed(3)},${q.b.toFixed(3)})*(.55+tA.g*.7),clamp(sb,0.,1.)*.9);diffuseColor.rgb*=al;`); }, { key: 'stripe' }); };
 const cvs = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
 let sd = 7; const rnd = () => { sd = sd * 16807 % 2147483647; return sd / 2147483647; };
 

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { has, buf } from './assets.js';
 import { MATS } from './mats.js';
-import { makePost } from './post.js';
+import { makePost } from './post.js'; import { honest, unpackOnCard } from './straight.js';
 import { makeFx, makeRain, makeGlass, makeEyes } from './fx.js';
 const exitX = MAP => MAP.exit.x ?? MAP.size.x, exitS = MAP => MAP.exit.s || 1, drop = MAP => MAP.drop ?? .62;
 const V3 = THREE.Vector3, clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k, sstep = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
@@ -133,22 +133,21 @@ export const TIERS = [
 const NCAP = 12;
 // ------------------------------------------------------------------ shader pieces injected into every standard material
 const GL_PARS = `
-varying vec3 vLW;precision highp sampler3D;uniform sampler3D uPT;uniform vec4 uP0,uP1;uniform float uAmb,uProbeK;uniform vec3 uAmbC;uniform vec4 uHero,uHeroC,uHeroAx;uniform vec3 uActor;uniform vec4 uBnc,uDk;uniform float uToe,uDkOn,uSil;float inDark(vec3 p){if(uDkOn>.5)return 1.;vec3 a=smoothstep(vec3(-.05,-.05,.0),vec3(.0,.0,.22),vec3(p.x-uDk.x,uDk.y-p.x,p.z-uDk.z));return 1.-a.x*a.y*a.z*step(p.z,uDk.w+.4)*step(p.y,2.6);}bool isBnc(vec3 p){vec3 d=p-(viewMatrix*vec4(uBnc.xyz,1.)).xyz;return dot(d,d)<1e-4;}vec3 toe(vec3 e){float l=dot(e,vec3(.2126,.7152,.0722));float w=smoothstep(.55,.95,e.b/max(l,1e-4))*smoothstep(.04,.22,l);return e*l/(l+uToe*(1.-w)+1e-5);}
-void probe(vec3 p,out vec3 F,out vec4 D){vec3 g=(p-uP0.xyz)/uP1.xyz;g.y=clamp(g.y,0.,uP1.w-1.);vec3 uvw=vec3((g.x+.5)/uP0.w,(g.y+.5)/(2.*uP1.w),(g.z+.5)/uHeroAx.w);vec4 a=texture(uPT,uvw),b=texture(uPT,uvw+vec3(0.,.5,0.));F=a.rgb;float l=max(dot(a.rgb,vec3(.2126,.7152,.0722)),1e-5);float m=length(b.xyz);D=vec4(b.xyz/max(m,1e-6),clamp(m/l,0.,.96));}
+varying vec3 vLW;precision highp sampler3D;uniform sampler3D uPT;uniform vec4 uP0,uP1;uniform float uAmb,uProbeK;uniform vec3 uAmbC;uniform vec4 uHero,uHeroC,uHeroAx;uniform vec3 uActor;uniform vec4 uBnc,uDk;uniform vec2 uQ;uniform float uToe,uDkOn,uSil;float inDark(vec3 p){if(uDkOn>.5)return 1.;vec3 a=smoothstep(vec3(-.05,-.05,.0),vec3(.0,.0,.22),vec3(p.x-uDk.x,uDk.y-p.x,p.z-uDk.z));return 1.-a.x*a.y*a.z*step(p.z,uDk.w+.4)*step(p.y,2.6);}bool isBnc(vec3 p){vec3 d=p-(viewMatrix*vec4(uBnc.xyz,1.)).xyz;return dot(d,d)<1e-4;}vec3 toe(vec3 e){float l=dot(e,vec3(.2126,.7152,.0722));float w=smoothstep(.55,.95,e.b/max(l,1e-4))*smoothstep(.04,.22,l);return e*l/(l+uToe*(1.-w)+1e-5);}
+void probe(vec3 p,out vec3 F,out vec4 D){vec3 g=(p-uP0.xyz)/uP1.xyz;g.y=clamp(g.y,0.,uP1.w-1.);vec3 uvw=vec3((g.x+.5)/uP0.w,(g.y+.5)/(2.*uP1.w),(g.z+.5)/uHeroAx.w);vec4 a=texture(uPT,uvw),b=texture(uPT,uvw+vec3(0.,.5,0.));F=a.rgb;float l=max(dot(a.rgb,vec3(.2126,.7152,.0722)),1e-5);float m=length(b.xyz);D=m>1e-6?vec4(b.xyz/m,clamp(m/l,0.,.96)):vec4(0.,1.,0.,0.);}
 vec3 wdir(vec3 n){return normalize((vec4(n,0.)*viewMatrix).xyz);}
+// nothing that is not a number, or too big for a half float, may leave a material: one bad texel would spread through mips and blurs
+vec3 okL(vec3 c){uvec3 b=floatBitsToUint(c)&uvec3(0x7f800000u);return clamp(vec3(b.x==0x7f800000u?0.:c.x,b.y==0x7f800000u?0.:c.y,b.z==0x7f800000u?0.:c.z),0.,6e4);}
 `;
 const CUBIC = `uniform vec2 uLS;vec3 lmTex(sampler2D t,vec2 uv){
-#ifdef LM_BI
+if(uQ.x<.5)return textureLod(t,uv,0.).rgb;
 vec2 p=uv*uLS-.5,f=fract(p);p-=f;vec2 f2=f*f,f3=f2*f,w0=f2-.5*(f3+f),w1=1.5*f3-2.5*f2+1.,w3=.5*(f3-f2),w2=1.-w0-w1-w3;w0=(1.-f)*(1.-f)*(1.-f)/6.;w1=(4.-6.*f2+3.*f3)/6.;w3=f3/6.;w2=1.-w0-w1-w3;vec2 s0=w0+w1,s1=w2+w3,a=(p-.5+w1/s0)/uLS,b=(p+1.5+w3/s1)/uLS;
-return (texture2D(t,vec2(a.x,a.y)).rgb*s0.x+texture2D(t,vec2(b.x,a.y)).rgb*s1.x)*s0.y+(texture2D(t,vec2(a.x,b.y)).rgb*s0.x+texture2D(t,vec2(b.x,b.y)).rgb*s1.x)*s1.y;
-#else
-return texture2D(t,uv).rgb;
-#endif
+return (textureLod(t,vec2(a.x,a.y),0.).rgb*s0.x+textureLod(t,vec2(b.x,a.y),0.).rgb*s1.x)*s0.y+(textureLod(t,vec2(a.x,b.y),0.).rgb*s0.x+textureLod(t,vec2(b.x,b.y),0.).rgb*s1.x)*s1.y;
 }`;
 // share of the baked light that comes from the roaming lamp, so an actor's shadow can be cut out of it
 const HERO = `float heroCut(vec3 wn,vec3 E){
 #if defined(USE_SHADOWMAP)&&NUM_SPOT_LIGHT_SHADOWS>1
- if(uHero.w<=.001)return 1.;vec3 d=uHero.xyz-vLW;float r2=dot(d,d);vec3 l=d/sqrt(r2);float ax=dot(l,uHeroAx.xyz);float e=uHeroC.a*max(dot(wn,l),0.)*sqrt(1.-ax*ax)/max(r2,.3);float fr=clamp(e/max(dot(E,vec3(.2126,.7152,.0722)),1e-4),0.,.93);
+ if(uHero.w<=.001)return 1.;vec3 d=uHero.xyz-vLW;float r2=dot(d,d);vec3 l=d/sqrt(max(r2,1e-8));float ax=dot(l,uHeroAx.xyz);float e=uHeroC.a*max(dot(wn,l),0.)*sqrt(max(1.-ax*ax,0.))/max(r2,.3);float fr=clamp(e/max(dot(E,vec3(.2126,.7152,.0722)),1e-4),0.,.93);
  vec4 sc=vSpotLightCoord[1];if(sc.w<=0.)return 1.;vec2 q=abs(sc.xy/sc.w-.5);float edge=smoothstep(.5,.42,max(q.x,q.y));if(edge<=0.)return 1.;
  float sh=getShadow(spotShadowMap[1],spotLightShadows[1].shadowMapSize,1.,spotLightShadows[1].shadowBias,spotLightShadows[1].shadowRadius,sc);return 1.-fr*uHero.w*edge*(1.-sh);
 #else
@@ -191,7 +190,7 @@ irradiance+=F*(1.-D.w)*.25*(.75-.25*wn.y)+uAmb*ACTK*(.62+.38*wn.y)*uAmbC;
 #elif !defined(ACTOR)
 {float fz=1.-saturate(dot(normal,geometryViewDir));fz*=fz*fz;reflectedLight.indirectSpecular+=(F*.05+uAmb*uAmbC*.55)*fz*(.35+.65*max(wn.y,0.));}
 #else
-{float fz=1.-saturate(dot(normal,geometryViewDir));fz*=fz;vec3 bd=uBnc.xyz-vLW;float b2=dot(bd,bd);vec3 bn=bd/sqrt(b2);
+{float fz=1.-saturate(dot(normal,geometryViewDir));fz*=fz;vec3 bd=uBnc.xyz-vLW;float b2=dot(bd,bd);vec3 bn=bd/sqrt(max(b2,1e-8));
  // cloth and hair scatter at the edge: lit floor ahead wraps round the shoulders, tubes run along the top
  reflectedLight.indirectSpecular+=(F*(.10+.90*max(dot(wn,D.xyz),0.))*FUZZ+uBnc.w*vec3(1.,.93,.8)*pow(clamp(.62+.38*dot(wn,bn),0.,1.),2.)*RIMK/(b2+.6)+uAmb*.10*(.5+.5*wn.y))*fz*(1.-.85*fz*fz)*(1.-metalnessFactor);}
 #endif
@@ -221,7 +220,7 @@ vec2 ripple(vec2 p,float t){vec2 g=vec2(0.);for(int i=0;i<6;i++){vec4 d=uDrip[i]
  g+=.0045*vec2(sin(p.x*9.+t*1.1+sin(p.y*7.-t*.7)),cos(p.y*8.-t*.9+sin(p.x*6.+t*.5)));return g;}`;
 const REFL_FRAG = `
 #ifdef USE_REFL
-{vec3 wv=normalize(cameraPosition-vLW);float cr=roughnessFactor;vec3 wn=wdir(normal);float nv=max(wv.y,.03);
+if(uQ.y>.5){vec3 wv=normalize(cameraPosition-vLW);float cr=roughnessFactor;vec3 wn=wdir(normal);float nv=clamp(wv.y,.03,1.);
  vec2 off=gWet>.5?gRip*.35:(wn.xz)*.10;vec4 rc=uRM*vec4(vLW.x,max(vLW.y,0.),vLW.z,1.);vec2 ruv=rc.xy/rc.w+off*vec2(1.,.8);
  float lod=clamp(cr*7.5,0.,5.5),st=cr*cr*.32;vec3 r=vec3(0.);float ws=0.;for(int i=0;i<5;i++){float k=(float(i)-1.6);float w=exp(-k*k*.32);r+=min(textureLod(tRf,ruv+vec2(0.,k*st*.35),lod).rgb,vec3(24.))*w;ws+=w;}r/=ws;
  float f0=mix(.04,.021,gWet),f=f0+(max(1.-cr,f0)-f0)*pow(1.-nv,5.);f*=mix(1.-cr*.55,1.,gWet);
@@ -247,7 +246,7 @@ export function makeLighting({ renderer, scene, camera, MAP, level, actors, qual
   F = meta ? (meta.k ? decodeSparse(buf('lm/probes.bin'), meta, nl) : pack(decodeProbes(new Uint8Array(buf('lm/probes.bin')), meta, nl, np))) : pack(roughProbes(lamps, P, level.solids));
   const pm = new Float32Array(np * 6), half = new Uint16Array(np * 2 * 4), ptex = new THREE.Data3DTexture(half, P.nx, P.ny * 2, P.nz); Object.assign(ptex, { format: THREE.RGBAFormat, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, unpackAlignment: 1 });
   // ---- uniforms shared by reference with every patched material
-  const U = { uPT: { value: ptex }, uP0: { value: new THREE.Vector4(P.x0, P.y0, P.z0, P.nx) }, uP1: { value: new THREE.Vector4(P.dx, P.dy, P.dz, P.ny) }, uAmb: { value: .02 }, uAmbC: { value: new V3(...PAL.ambient) }, uProbeK: { value: 1 }, uHero: { value: new THREE.Vector4 }, uHeroC: { value: new THREE.Vector4 }, uHeroAx: { value: new THREE.Vector4(1, 0, 0, P.nz) }, uActor: { value: new V3 }, uToe: { value: PAL.toe || 0 }, uDk: { value: MAP.dark ? new THREE.Vector4(MAP.dark.x0, MAP.dark.x1, MAP.dark.z0, MAP.dark.z1) : new THREE.Vector4 }, uDkOn: { value: MAP.dark ? 0 : 1 }, uSil: { value: 1 }, uBnc: { value: new THREE.Vector4 }, uCap: { value: Array.from({ length: NCAP }, () => new THREE.Vector4) }, uLS: { value: new THREE.Vector2(atlas.w, atlas.h) }, tLM: { value: null }, uEnvK: { value: 1 }, tRf: { value: null }, uRM: { value: new THREE.Matrix4 }, uRfK: { value: 1 }, uTime: { value: 0 }, uDrip: { value: Array.from({ length: 6 }, () => new THREE.Vector4) } };
+  const U = { uPT: { value: ptex }, uP0: { value: new THREE.Vector4(P.x0, P.y0, P.z0, P.nx) }, uP1: { value: new THREE.Vector4(P.dx, P.dy, P.dz, P.ny) }, uAmb: { value: .02 }, uAmbC: { value: new V3(...PAL.ambient) }, uProbeK: { value: 1 }, uHero: { value: new THREE.Vector4 }, uHeroC: { value: new THREE.Vector4 }, uHeroAx: { value: new THREE.Vector4(1, 0, 0, P.nz) }, uActor: { value: new V3 }, uToe: { value: PAL.toe || 0 }, uDk: { value: MAP.dark ? new THREE.Vector4(MAP.dark.x0, MAP.dark.x1, MAP.dark.z0, MAP.dark.z1) : new THREE.Vector4 }, uDkOn: { value: MAP.dark ? 0 : 1 }, uSil: { value: 1 }, uBnc: { value: new THREE.Vector4 }, uQ: { value: new THREE.Vector2 }, uCap: { value: Array.from({ length: NCAP }, () => new THREE.Vector4) }, uLS: { value: new THREE.Vector2(atlas.w, atlas.h) }, tLM: { value: null }, uEnvK: { value: 1 }, tRf: { value: null }, uRM: { value: new THREE.Matrix4 }, uRfK: { value: 1 }, uTime: { value: 0 }, uDrip: { value: Array.from({ length: 6 }, () => new THREE.Vector4) } };
   // ---- live lightmap mixer: 8-bit per-lamp layers -> one HDR map, only when a lamp changed
   const mixer = meta ? (meta.k ? makeMixer2 : makeMixer)(renderer, meta, atlas, U) : null;
   // ---- real lights: torch, the roaming shadow lamp, torch bounce, one effect lamp. Never added or removed, so shaders compile once.
@@ -276,9 +275,9 @@ export function makeLighting({ renderer, scene, camera, MAP, level, actors, qual
       seen.add(m); m.userData.lmMode = lm; const prev = m.onBeforeCompile, key = m.customProgramCacheKey(), sign = /exitsign/.test(m.name), vend = /vending/.test(m.name);
       if (!lm && !floor) { m.envMapIntensity = 1; if (env) m.envMap = env; }
       const beast = /beasthide/.test(key), who = actorOf(o) || (beast ? 1 : 0); m.onBeforeCompile = (s, r) => {
-        prev.call(m, s, r); Object.assign(s.uniforms, U); const e = !!m.envMap; let v = s.vertexShader, f = s.fragmentShader; s.defines = s.defines || {};
+        prev.call(m, s, r); Object.assign(s.uniforms, U); if (street) s.uniforms.uShore = { value: /road/.test(o.name) ? .4 : .3 }; const e = !!m.envMap; let v = s.vertexShader, f = s.fragmentShader; s.defines = s.defines || {};
         v = v.replace('#include <common>', `#include <common>\nvarying vec3 vLW;${lm ? 'attribute vec2 uv1;varying vec2 vLMuv;' : ''}`).replace('#include <project_vertex>', `#include <project_vertex>\n\n#ifdef USE_INSTANCING\nvLW=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;\n#else\nvLW=(modelMatrix*vec4(transformed,1.)).xyz;\n#endif\n${lm ? 'vLMuv=uv1;' : ''}`);
-        f = f.replace('#include <common>', `#include <common>\n${T.bi ? '#define LM_BI' : ''}\n${e ? '#define HAS_ENV\nuniform float uEnvK;' : ''}\n${floor || street ? '#define IS_FLOOR\n' + (T.refl ? '#define USE_REFL\n' : '') + (street ? 'float gWet;' : '') + REFL_PARS : ''}` + GL_PARS + (lm ? CUBIC + 'uniform sampler2D tLM;varying vec2 vLMuv;' : '') + (lm || floor ? CAPS : ''));
+        f = f.replace('#include <common>', `#include <common>\n${e ? '#define HAS_ENV\nuniform float uEnvK;' : ''}\n${floor || street ? '#define IS_FLOOR\n#define USE_REFL\n' + (street ? 'uniform float uShore;float gWet;' : '') + REFL_PARS : ''}` + GL_PARS + (lm ? CUBIC + 'uniform sampler2D tLM;varying vec2 vLMuv;' : '') + (lm || floor ? CAPS : ''));
         f = f.replace('#include <shadowmap_pars_fragment>', '#include <shadowmap_pars_fragment>\n' + HERO);
         f = `#define TNEAR ${(PAL.near || 1.1).toFixed(1)}\n${who === 2 || beast ? '#define HUNTER\n' : ''}${m.name === 'st_windows' ? '#define DIMGLASS\n' : ''}${m.userData.norim ? '#define NORIM\n' : ''}${MAP.stairs ? '#define STREETMAP\n' : ''}#define FUZZ ${MAP.stairs ? '.045' : '.13'}\n${beast ? '#define BEAST\n' : ''}#define ACTK ${who ? (who === 2 ? '1.1' : '1.7') : '1.'}\n#define RIMK ${who === 2 ? '.05' : '.30'}\n${who ? '#define ACTOR\n' : ''}` + f;
         f = f.replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n{vec3 nx=dFdx(normal),ny=dFdy(normal);roughnessFactor=min(1.,sqrt(roughnessFactor*roughnessFactor+min(.45,.6*(dot(nx,nx)+dot(ny,ny)))));}');
@@ -290,13 +289,13 @@ export function makeLighting({ renderer, scene, camera, MAP, level, actors, qual
         if (floor) { if (f.includes('gWet=smoothstep(')) f = f.replace(/gWet=smoothstep\([^;]*;float damp=[^;]*;/, WATER).replace('max(damp*.75,gWet)', 'max(damp*.8,gWet)'); f = f.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + REFL_FRAG)
           .replace('normal=normalize(mix(normal,nonPerturbedNormal,gWet*.96));', `gRip=ripple(vWP.xz,uTime);{vec2 sl=vec2(dFdx(gWl),dFdy(gWl));vec3 wx=dFdx(vLW),wz=dFdy(vLW);vec2 gr=vec2(dot(sl,vec2(wx.x,wz.x)),dot(sl,vec2(wx.z,wz.z)))/max(dot(wx.xz,wx.xz)+dot(wz.xz,wz.xz),1e-7);float lip=smoothstep(.0,.012,gWl)*smoothstep(.05,.016,gWl);vec2 q=-normalize(gr+1e-6)*lip*.22-gRip;vec3 wn=normalize(vec3(q.x,1.,q.y));normal=normalize(mix(normal,normalize((viewMatrix*vec4(wn,0.)).xyz),gWet*.97));}`); }
         if (street) f = f.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-{float a=texture2D(map,vWP.xz*.043+.2).g,b=texture2D(map,vWP.zx*.17+.6).g,c=tA.g;float lv=a*1.5+b*.7+c*.35;gWl=${/road/.test(o.name) ? '.40' : '.30'}*2.2*.30-lv*.42;gWet=smoothstep(-.01,.02,gWl);diffuseColor.rgb*=mix(.62,.35,gWet);roughnessFactor=mix(clamp(roughnessFactor*.55,.22,.5),.03,gWet);}`)
+{float a=texture2D(map,vWP.xz*.043+.2).g,b=texture2D(map,vWP.zx*.17+.6).g,c=tA.g;float lv=a*1.5+b*.7+c*.35;gWl=uShore*2.2*.30-lv*.42;gWet=smoothstep(-.01,.02,gWl);diffuseColor.rgb*=mix(.62,.35,gWet);roughnessFactor=mix(clamp(roughnessFactor*.55,.22,.5),.03,gWet);}`)
           .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\ngRip=rain(vWP.xz,uTime);normal=normalize(mix(normal,normalize((viewMatrix*vec4(-gRip.x,1.,-gRip.y,0.)).xyz),mix(.35,.97,gWet)));').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>' + REFL_FRAG);
-        if (MAP.dark) f = f.replace('#include <opaque_fragment>', 'outgoingLight*=inDark(vLW);\n#include <opaque_fragment>');
+        f = f.replace('#include <opaque_fragment>', (MAP.dark ? 'outgoingLight*=inDark(vLW);\n' : '') + 'outgoingLight=okL(outgoingLight);\n#include <opaque_fragment>');
         if (sign) f = f.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{float g=max(vColor.g-vColor.r*.6,0.)+step(.6,min(vColor.r,min(vColor.g,vColor.b)));totalEmissiveRadiance+=vec3(.10,.95,.42)*g*1.5*step(.4,vON.z);}');
         s.vertexShader = v; s.fragmentShader = f; m.userData.shader = s; if (beast) m.userData.beast = 1;
       };
-      m.customProgramCacheKey = () => key + '|L' + (lm ? 1 : 0) + (floor ? 1 : street ? o.name : 0) + q + (m.envMap ? 1 : 0) + who + (beast ? 'b' : '') + (m.userData.norim ? 'n' : '') + (m.name === 'st_windows' ? 'w' : ''); m.needsUpdate = true;
+      m.customProgramCacheKey = () => key + '|L' + (lm ? 1 : 0) + (floor ? 1 : street ? 'street' : 0) + (m.envMap ? 1 : 0) + who + (beast ? 'b' : '') + (m.userData.norim ? 'n' : '') + (m.name === 'st_windows' ? 'w' : ''); m.needsUpdate = true;
     }
   }
   function cloneFor(m) { const c = m.clone(); c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; return c; }
@@ -315,10 +314,10 @@ export function makeLighting({ renderer, scene, camera, MAP, level, actors, qual
   const own = new Map; function fpOwn(o) { if (!MAP.stairs || !o || !actors?.stroller) return false; if (!own.has(o)) { let r = false; for (let p = o; p; p = p.parent) if (p === actors.stroller.root) r = true; own.set(o, r); } return own.get(o); }
   function adopt() { kids = scene.children.length; scene.traverse(patch); scene.traverse(o => { if (!o.isMesh) return; if (/beasthide/.test(o.material?.customProgramCacheKey?.() || '')) o.layers.enable(2); if (actorOf(o) !== 1) o.layers.enable(3); }); } // layer 3: what the pram's own torch may cast, so her hoods do not cut a wedge out of the beam
   for (const a of actorObjs) { a.root.traverse(o => { if (o.isMesh) { o.layers.enable(2); if (/torchbody/i.test(o.name)) o.castShadow = false; o.frustumCulled = o.isSkinnedMesh ? false : o.frustumCulled; } if (/^(?!.*(ik|pole|target)).*(foot|wheel|caster|tyre)/i.test(o.name) && !/end|toe/i.test(o.name) && !contacts.some(c => c.o.parent === o || o.parent === c.o)) contacts.push({ o, r: /wheel|tyre|caster/i.test(o.name) ? .1 : .13, a }); }); }
-  function setTier(n) { q = n; T = TIERS[q]; torch.shadow.mapSize.set(T.torch, T.torch); torch.shadow.map?.dispose(); torch.shadow.map = null; aux.castShadow = !!T.aux; if (T.aux) { aux.shadow.mapSize.set(T.aux, T.aux); aux.shadow.map?.dispose(); aux.shadow.map = null; } scene.traverse(o => { if (o.isMesh && o.material?.isMeshStandardMaterial) o.material.needsUpdate = true; }); post.setTier(); fx.setTier(); if (W) post.resize(W, Ht, dpr); }
+  function setTier(n) { q = n; T = TIERS[q]; torch.shadow.mapSize.set(T.torch, T.torch); torch.shadow.map?.dispose(); torch.shadow.map = null; aux.castShadow = !!T.aux; if (T.aux) { aux.shadow.mapSize.set(T.aux, T.aux); aux.shadow.map?.dispose(); aux.shadow.map = null; } U.uQ.value.set(T.bi, T.refl ? 1 : 0); post.setTier(); fx.setTier(); if (W) post.resize(W, Ht, dpr); }
 
   // ---- state
-  let W = 0, Ht = 0, dpr = 1, time = 0, tripT = 0, surge = 0, sparkT = 0, stut = 1, stT = 0, dread = 0, power = 0, first = true, frame = 0, heroI = -1, heroK = 0, expo = 1, torchK = 0, monOn = false, exitK = 0, darkLit = true, halves = null, ambSent = 0, sparkP = new V3; const cur = lamps.map(() => [0, 0, 0]), sent = lamps.map(() => [-1, 0, 0]), tp = new V3, td = new V3, tq = new THREE.Quaternion, v = new V3, w = new V3, ray = new THREE.Raycaster;
+  const AUTO = !/[?&]shot\b/.test(location.search), CAP = [.25e6, .5e6, 1e6, 1.8e6, 3.2e6, 1e9]; let lite = 0, capI = AUTO ? 2 : 5, capTop = 5, paceT = 0, paceN = 0, paceS = 0, paceBig = false, wantD = 1, W = 0, Ht = 0, dpr = 1, time = 0, tripT = 0, surge = 0, sparkT = 0, stut = 1, stT = 0, dread = 0, power = 0, first = true, frame = 0, heroI = -1, heroK = 0, expo = 1, torchK = 0, monOn = false, exitK = 0, darkLit = true, halves = null, ambSent = 0, sparkP = new V3; const cur = lamps.map(() => [0, 0, 0]), sent = lamps.map(() => [-1, 0, 0]), tp = new V3, td = new V3, tq = new THREE.Quaternion, v = new V3, w = new V3, ray = new THREE.Raycaster;
   const inBox = lamps.map(l => !!MAP.dark && l.kind === 'sign' && l.p[0] > MAP.dark.x0 && l.p[0] < MAP.dark.x1 && l.p[2] > MAP.dark.z0 - .1 && l.p[2] < MAP.dark.z1), nightLamp = NIGHT ? lamps.filter(l => l.kind === 'street').sort((a, b) => Math.abs(a.p[2] - E.z) - Math.abs(b.p[2] - E.z))[0] : null, pl = new V3, mp = new V3(0, -50, 0), exitSun = lamps.find(l => l.kind === 'exit');
   const sampleF = (p, chan) => { const g = (a, n) => clamp(a, 0, n - 1.001), x = g((p.x - P.x0) / P.dx, P.nx), y = g((p.y - P.y0) / P.dy, P.ny), z = g((p.z - P.z0) / P.dz, P.nz), i = x | 0, j = y | 0, k = z | 0, a = x - i, b = y - j, c = z - k; let s = 0; for (let n = 0; n < 8; n++) { const I = i + (n & 1), J = j + (n >> 1 & 1), K = k + (n >> 2), wt = (n & 1 ? a : 1 - a) * (n & 2 ? b : 1 - b) * (n & 4 ? c : 1 - c); s += wt * pm[(I + P.nx * (J + P.ny * K)) * 6 + chan]; } return s; };
   const L = {
@@ -327,7 +326,7 @@ export function makeLighting({ renderer, scene, camera, MAP, level, actors, qual
     lightAt(p) { const y = p.y < .5 ? 1 : p.y; v.set(p.x, y, p.z); const f = sampleF(v, 0) * .2126 + sampleF(v, 1) * .7152 + sampleF(v, 2) * .0722; const tl = PAL.toe ? f * f / (f + PAL.toe * 2) : f; let r = 1 - Math.exp(-tl * .55); if (torchK > .1) { w.copy(v).sub(tp); const d = w.length(), c = w.dot(td) / Math.max(d, .01); if (d < 16) r = Math.max(r, sstep(.86, .96, c) * clamp(1.2 - d / 14)); } return clamp(r); },
     event(n, p) { if (n === 'glass') { glass?.burst(p); surge = .25; } if (n === 'kennel') pen?.fail(); if (n === 'kennelend') pen?.die(); if (n === 'reset') { pen?.reset(); glass?.crack(0); } if (n === 'surge') surge = 1; if (n === 'trip') tripT = 1.1; if (n === 'spark') { sparkT = .55; if (p) sparkP.copy(p); fx.spark(sparkP); } },
     warm(f) { return post.warm(f); },
-    setQuality(n) { if (n !== q) setTier(n); }, resize(a, b, d) { W = a; Ht = b; dpr = Math.min(d, T.dprMax); renderer.setPixelRatio(dpr); renderer.setSize(a, b, false); post.resize(a, b, dpr); },
+    setQuality(n) { if (n !== q) setTier(n); }, resize(a, b, d) { W = a; Ht = b; wantD = d; dpr = Math.min(d, T.dprMax, Math.sqrt(CAP[capI] / (a * b))); renderer.setPixelRatio(dpr); renderer.setSize(a, b, false); post.resize(a, b, dpr); },
     update(dt, s) {
       dt = Math.min(dt, .1); time = s.t ?? time + dt; dread += ((s.dread || 0) - dread) * Math.min(1, first ? 1 : dt * 3); { const pw = s.power || 0; power = MAP.dark ? 0 : pw; if (MAP.dark) { const lit = pw > .3; darkLit = lit; U.uDkOn.value = lit ? 1 : 0; for (const t of tubes) if (t?.d.s === 'dark') { t.lit = lit; const f = level.fixtures[t.d.i]; f.state = lit ? 'on' : 'dead'; f.group.visible = lit; } } } tripT = Math.max(0, tripT - dt); surge = Math.max(0, surge - dt * 1.4); if (s.playerPos) pl.copy(s.playerPos); else pl.copy(camera.position); monOn = !!s.monsterPos; if (monOn) mp.copy(s.monsterPos);
       if (scene.children.length !== kids || frame < 3) adopt(); U.uTime.value = time;
@@ -365,8 +364,18 @@ export function makeLighting({ renderer, scene, camera, MAP, level, actors, qual
       U.uActor.value.copy(pl); const here = Math.min(MAP.stairs ? 6 : 3.5, sampleF(v.copy(camera.position), 1)); const ex = PAL.expose / (1 + here * .5 + torchK * (.08 + 1.5 * sstep(4.5, .8, L.hit || 9))); expo += (ex - expo) * (first ? 1 : Math.min(1, dt * (ex > expo ? 1.3 : 2.5))); dawn.material.uniforms.k.value = exitK; dawn.visible = !NIGHT && exitK > .001; sky?.update(camera);
       fx.update(dt, time, { torchK, tp, td, dread, cam: camera, mp: monOn ? mp : null, sampleF }); post.update(dt, { time, dread, torchK, expo, exitK, fp: s.fp, outside, pl, mp: monOn ? mp : null, role, auxOn: role !== 'hero', lamps, cur, power, moving: [pl, mp] }); first = false; frame++;
     },
-    render(dt) { if (!shot) { shot = true; captureEnv(); } if (L.simple) post.plain(); else post.render(dt); },
+    // 0 full picture, 1 no effects but the same programs, 2 straight to the screen. Setting it true again goes one step simpler
+    get simple() { return lite > 0; }, set simple(v) { lite = v ? Math.min(2, lite + 1) : 0; },
+    render(dt) { pace(); if (!shot) { shot = true; captureEnv(); } if (lite || post.broken) post.plain(lite > 1); else post.render(dt); },
   };
+  // start small, so no weak card gets a frame it cannot finish in time, then grow within a second or two while frames stay quick
+  function pace() {
+    const now = performance.now(), d = now - paceT; paceT = now; if (!AUTO || !W || d < 3) return;
+    if (d <= 1500) paceBig = false; else if (!paceBig) { paceBig = true; paceN = paceS = 0; return; } // one long gap is a hidden tab, two running are a slow card
+    paceS += d; if (++paceN < (d > 250 ? 4 : 30)) return; const a = paceS / paceN; paceN = paceS = 0; let n = capI;
+    if (a > 140) n = Math.max(0, capI - 1); else if (a > 31) n = Math.max(Math.min(2, capI), capI - 1); else if (a < 21 && capI < capTop && Math.sqrt(CAP[capI] / (W * Ht)) < Math.min(wantD, T.dprMax)) n = capI + 1;
+    if (n === capI) return; if (n < capI) capTop = Math.max(2, n); capI = n; L.resize(W, Ht, wantD);
+  }
   function setLamps(c, a, hd) { c.lamps.signal.forEach(m => m.material.emissiveIntensity = a * 9); c.lamps.tail.forEach(m => m.material.emissiveIntensity = a * 2.5); c.lamps.head.forEach(m => m.material.emissiveIntensity = hd * 14); }
   function heroLamp(dt) {
     const tgt = monOn && dread > .3 && mp.distanceTo(pl) < 16 ? mp : pl; let bi = -1, bs = .02; if (T.hero) for (let i = 0; i < nl; i++) { const d = lamps[i]; if (d.kind !== 'tube' && d.kind !== 'vending') continue; const r2 = (d.p[0] - tgt.x) ** 2 + (d.p[2] - tgt.z) ** 2 + 2, sc = lum(cur[i]) / r2 * (i === heroI ? 1.35 : 1); if (r2 < 150 && sc > bs) { bs = sc; bi = i; } }
@@ -455,7 +464,7 @@ function makeMixer(renderer, meta, atlas, U) {
 // Many lamps, few texels each: lamps that never meet share a channel, a second map says whose light a texel holds. 16 bytes a texel however many lamps there are.
 function makeMixer2(renderer, meta, atlas, U) {
   const { w, h } = meta, L = 2, mk = () => { const d = new Uint8Array(w * h * 4 * L), t = new THREE.DataArrayTexture(d, w, h, L); t.minFilter = t.magFilter = THREE.NearestFilter; t.unpackAlignment = 1; return [d, t]; }, [dv, tv] = mk(), [di, ti] = mk(); let ready = 0, told = 0; const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false }); U.tLM.value = rt.texture;
-  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }), load = (n, type, data, first) => pending.push(new Promise((r, j) => { const im = new Image(); im.onload = () => { for (let k = 0; k < 2; k++) { x.drawImage(im, 0, -k * h); const s = x.getImageData(0, 0, w, h).data, ch = first + k; for (let i = 0, o = (ch >> 2) * w * h * 4 + (ch & 3), n = w * h * 4; i < n; i += 4) data[o + i] = s[i]; } if (++ready === 8) { tv.needsUpdate = ti.needsUpdate = true; } r(); }; im.onerror = () => j(new Error('bad lightmap ' + n)); im.src = URL.createObjectURL(new Blob([buf('lm/' + n)], { type })); }));
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d', { willReadFrequently: true }), raw = honest() ? null : [], done = () => { if (++ready < 8) return; if (raw) { if (raw.filter(Boolean).length === 8) { m.uniforms.tv.value = unpackOnCard(renderer, w, h, raw.slice(0, 4)); m.uniforms.ti.value = unpackOnCard(renderer, w, h, raw.slice(4)); } } else tv.needsUpdate = ti.needsUpdate = true; }, load = (n, type, data, first) => pending.push(new Promise(r => { const im = new Image(); im.onload = () => { if (raw) raw[first / 2 + (data === di ? 4 : 0)] = im; else for (let k = 0; k < 2; k++) { x.drawImage(im, 0, -k * h); const s = x.getImageData(0, 0, w, h).data, ch = first + k; for (let i = 0, o = (ch >> 2) * w * h * 4 + (ch & 3), n = w * h * 4; i < n; i += 4) data[o + i] = s[i]; } done(); r(); }; im.onerror = () => { console.warn('bad lightmap ' + n); done(); r(); }; im.src = URL.createObjectURL(new Blob([buf('lm/' + n)], { type })); }));
   for (let f = 0; f < 4; f++) { load(`v${f}.jpg`, 'image/jpeg', dv, f * 2); load(`i${f}.png`, 'image/png', di, f * 2); }
   const N = meta.n + 1, m = new THREE.ShaderMaterial({ glslVersion: THREE.GLSL3, depthTest: false, depthWrite: false, defines: { N }, uniforms: { tv: { value: tv }, ti: { value: ti }, C: { value: Array.from({ length: N }, () => new V3) }, A: { value: new V3 } }, vertexShader: 'void main(){gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: 'precision highp sampler2DArray;uniform sampler2DArray tv,ti;uniform vec3 C[N];uniform vec3 A;out vec4 o;void main(){ivec2 p=ivec2(gl_FragCoord.xy);vec4 a=texelFetch(tv,ivec3(p,0),0),b=texelFetch(tv,ivec3(p,1),0);ivec4 i=ivec4(texelFetch(ti,ivec3(p,0),0)*255.+.5),j=ivec4(texelFetch(ti,ivec3(p,1),0)*255.+.5);a*=a*a;b*=b*b;o=vec4(C[i.x]*a.x+C[i.y]*a.y+C[i.z]*a.z+C[i.w]*a.w+C[j.x]*b.x+C[j.y]*b.y+C[j.z]*b.z+A*b.w,1.);}' });
   const tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), m), cam = new THREE.Camera, sc = new THREE.Scene; tri.frustumCulled = false; sc.add(tri);
