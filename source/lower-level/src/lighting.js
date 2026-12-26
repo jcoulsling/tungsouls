@@ -365,7 +365,7 @@ export function makeLighting({ renderer, scene, camera, MAP, level, actors, qual
       U.uActor.value.copy(pl); const here = Math.min(MAP.stairs ? 6 : 3.5, sampleF(v.copy(camera.position), 1)); const ex = PAL.expose / (1 + here * .5 + torchK * (.08 + 1.5 * sstep(4.5, .8, L.hit || 9))); expo += (ex - expo) * (first ? 1 : Math.min(1, dt * (ex > expo ? 1.3 : 2.5))); dawn.material.uniforms.k.value = exitK; dawn.visible = !NIGHT && exitK > .001; sky?.update(camera);
       fx.update(dt, time, { torchK, tp, td, dread, cam: camera, mp: monOn ? mp : null, sampleF }); post.update(dt, { time, dread, torchK, expo, exitK, fp: s.fp, outside, pl, mp: monOn ? mp : null, role, auxOn: role !== 'hero', lamps, cur, power, moving: [pl, mp] }); first = false; frame++;
     },
-    render(dt) { if (!shot) { shot = true; captureEnv(); } post.render(dt); },
+    render(dt) { if (!shot) { shot = true; captureEnv(); } if (L.simple) post.plain(); else post.render(dt); },
   };
   function setLamps(c, a, hd) { c.lamps.signal.forEach(m => m.material.emissiveIntensity = a * 9); c.lamps.tail.forEach(m => m.material.emissiveIntensity = a * 2.5); c.lamps.head.forEach(m => m.material.emissiveIntensity = hd * 14); }
   function heroLamp(dt) {

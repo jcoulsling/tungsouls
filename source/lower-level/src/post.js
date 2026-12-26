@@ -1,6 +1,8 @@
 // Frame graph: reflection -> scene (HDR, MSAA) -> AO -> volumetrics -> combine -> bloom -> lens + film.
 import * as THREE from 'three';
 const VS = 'varying vec2 u;void main(){u=position.xy*.5+.5;gl_Position=vec4(position.xy,0.,1.);}';
+// a value that is not a number, or infinite, must never reach the glow: one such pixel turns the whole picture white. Tested on the bits, because compilers may drop isnan()
+const OK3 = `vec3 ok3(vec3 c){uvec3 b=floatBitsToUint(c)&uvec3(0x7f800000u);return vec3(b.x==0x7f800000u?0.:c.x,b.y==0x7f800000u?0.:c.y,b.z==0x7f800000u?0.:c.z);}float ok1(float c){return (floatBitsToUint(c)&0x7f800000u)==0x7f800000u?1.:c;}\n`;
 const DEP = `uniform sampler2D tD;uniform mat4 uIP,uCW;uniform vec2 uNF;float lin(float d){return uNF.x*uNF.y/(uNF.y-d*(uNF.y-uNF.x));}
 // half-res centres sit exactly on full-res pixel corners: nudge so every pass picks the same pixel
 float dT(vec2 u){return texture2D(tD,u+.25/vec2(textureSize(tD,0))).r;}
@@ -18,7 +20,7 @@ c=A*(S2R*c);c=clamp((log2(max(c,1e-10))+12.47393)/(4.026069+12.47393),0.,1.);c=a
 import { palette } from './lighting.js';
 export function makePost({ renderer, scene, camera, MAP, U, P, torch, aux, tier }) {
   const tri = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3))), qs = new THREE.Scene, qc = new THREE.Camera; tri.frustumCulled = false; qs.add(tri);
-  const M = (fs, un, o = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: '#define tx0(s,c) textureLod(s,c,0.)\nvarying vec2 u;\n' + fs.replace(/\btexture(2D)?\(/g, 'tx0('), // Direct3D chokes on implicit-derivative reads inside loops; nothing here has mips anyway
+  const M = (fs, un, o = {}) => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: '#define tx0(s,c) textureLod(s,c,0.)\nvarying vec2 u;\n' + OK3 + fs.replace(/\btexture(2D)?\(/g, 'tx0('), // Direct3D chokes on implicit-derivative reads inside loops; nothing here has mips anyway
     uniforms: un, depthTest: false, depthWrite: false, ...o }), run = (m, t) => { tri.material = m; renderer.setRenderTarget(t); renderer.render(qs, qc); stats.passes++; };
   const RT = (w, h, o = {}) => new THREE.WebGLRenderTarget(Math.max(1, w | 0), Math.max(1, h | 0), { type: THREE.HalfFloatType, format: THREE.RGBAFormat, depthBuffer: false, ...o }), dt = (w, h) => { const t = new THREE.DepthTexture(w | 0, h | 0, THREE.UnsignedIntType); t.minFilter = t.magFilter = THREE.NearestFilter; return t; };
   const PAL = palette(MAP), FP = !!MAP.stairs;
@@ -42,13 +44,13 @@ export function makePost({ renderer, scene, camera, MAP, U, P, torch, aux, tier 
   for(int i=0;i<GLOWS;i++){vec4 g=uG[i];if(g.w<=0.)continue;vec3 m=ro-g.xyz;float b=dot(m,rd),h=sqrt(max(dot(m,m)-b*b,.0025));float A=(atan((min(D,60.)+b)/h)-atan(b/h))/h;float w=smoothstep(2.7,.0,h)*smoothstep(-2.2,-.4,D+b);L+=uGc[i]*A*w*w*.0026*uDens*uDens*mix(uFl.y>.1?.05:.26,1.,smoothstep(2.,7.5,length(m)));}
   gl_FragColor=vec4(L,tr);}`, vu, { defines: { STEPS: T.vol, GLOWS: T.glow, TORCH: '', ...(T.aux ? { AUX: '' } : {}) } });
   const bl = { t: { value: null }, d: { value: new THREE.Vector2 }, ...dep, ...cam }, mBlur = M(DEP + `uniform sampler2D t;uniform vec2 d;void main(){float z=lin(dT(u));vec4 s=texture2D(t,u)*.22;float w=.22;for(int i=1;i<=3;i++){float g=exp(-float(i*i)*.18)*.2;for(int k=-1;k<=1;k+=2){vec2 q=u+d*float(i*k);float a=g*exp(-abs(lin(dT(q))-z)/(z*.06+.05));s+=texture2D(t,q)*a;w+=a;}}gl_FragColor=s/w;}`, bl);
-  const mkAO = () => M(DEP + `uniform float uFr;uniform vec2 px;void main(){float d0=texture2D(tD,u).r;if(d0>=1.){gl_FragColor=vec4(1.);return;}vec3 p=vpos(u),a=vpos(u+vec2(px.x,0.))-p,b=p-vpos(u-vec2(px.x,0.)),c=vpos(u+vec2(0.,px.y))-p,e=p-vpos(u-vec2(0.,px.y));vec3 n=normalize(cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(e.z)?c:e));
+  const mkAO = () => M(DEP + `uniform float uFr;uniform vec2 px;void main(){float d0=texture2D(tD,u).r;if(d0>=1.){gl_FragColor=vec4(1.);return;}vec3 p=vpos(u),a=vpos(u+vec2(px.x,0.))-p,b=p-vpos(u-vec2(px.x,0.)),c=vpos(u+vec2(0.,px.y))-p,e=p-vpos(u-vec2(0.,px.y));vec3 n=cross(abs(a.z)<abs(b.z)?a:b,abs(c.z)<abs(e.z)?c:e);float nl=length(n);n=nl>0.?n/nl:vec3(0.,0.,1.);
   float R=.55,sc=min(R/-p.z*uIP[1][1]*0.+R/(-p.z*2.*uIP[1][1]),.18),ph=ign(gl_FragCoord.xy)*6.283,o=0.;vec2 as=vec2(px.x/px.y,1.);for(int i=0;i<AON;i++){float k=(float(i)+.5)/float(AON),r=k*sc;ph+=2.39996;vec3 q=vpos(u+vec2(cos(ph),sin(ph))*r*as)-p;float l=length(q);o+=max(dot(q,n)/max(l,1e-4)-.09,0.)*smoothstep(R*1.5,R*.2,l);}o=clamp(1.-o*2.3/float(AON),0.,1.);gl_FragColor=vec4(o,o,o,1.);}`, { ...cam, ...dep, px, uFr: vu.uFr }, { defines: { AON: Math.max(1, T.ao) } });
   const cu = { tS: { value: null }, tV: { value: null }, tA: { value: null }, uAo: { value: 1 }, vpx: { value: new THREE.Vector2 }, ...dep, ...cam }, mComb = M(DEP + `uniform sampler2D tS,tV,tA;uniform float uAo;uniform vec2 vpx;void main(){vec4 s=texture2D(tS,u);vec2 fp=1./vec2(textureSize(tD,0)),ls=vec2(textureSize(tV,0)),lb=floor(u*ls-.5);vec4 v4[9];float a4[9],z4[9],b4[9];
-  for(int i=0;i<9;i++){vec2 g=lb+vec2(float(i%3),float(i/3))+step(.5,fract(u*ls-.5))-1.+.5;vec2 q=clamp(g/ls,.5/ls,1.-.5/ls);v4[i]=texture2D(tV,q);a4[i]=texture2D(tA,q).r;z4[i]=lin(dT(q));vec2 e=g-u*ls;b4[i]=exp(-dot(e,e)*1.6);}
+  for(int i=0;i<9;i++){vec2 g=lb+vec2(float(i%3),float(i/3))+step(.5,fract(u*ls-.5))-1.+.5;vec2 q=clamp(g/ls,.5/ls,1.-.5/ls);v4[i]=texture2D(tV,q);v4[i]=vec4(ok3(v4[i].rgb),clamp(ok1(v4[i].a),0.,1.));a4[i]=ok1(texture2D(tA,q).r);z4[i]=lin(dT(q));vec2 e=g-u*ls;b4[i]=exp(-dot(e,e)*1.6);}
   // fog is resolved for the pixel and its half-pixel neighbours, then averaged, so an antialiased silhouette gets antialiased fog
-  vec4 V=vec4(0.);float A=0.;for(int j=0;j<4;j++){float z=lin(texture2D(tD,u+(vec2(float(j&1),float(j>>1))-.5)*fp*1.02).r),W=0.,q=0.;vec4 r=vec4(0.);for(int i=0;i<9;i++){float w=b4[i]*(1e-5+exp(-abs(z4[i]-z)/(z*.025+.02)));r+=v4[i]*w;q+=a4[i]*w;W+=w;}V+=r/W*.25;A+=q/W*.25;}vec3 c=min(s.rgb,vec3(60.));{vec3 m=max(max(texture2D(tS,u+vec2(fp.x,0.)).rgb,texture2D(tS,u-vec2(fp.x,0.)).rgb),max(texture2D(tS,u+vec2(0.,fp.y)).rgb,texture2D(tS,u-vec2(0.,fp.y)).rgb));c=min(c,m*1.35+.02);} // a lone hot pixel is never real
- float l=dot(c,vec3(.33));A=mix(1.,A,uAo*(1.-smoothstep(.8,3.,l)));gl_FragColor=vec4(c*A*V.a+V.rgb,1.);}`, cu);
+  vec4 V=vec4(0.);float A=0.;for(int j=0;j<4;j++){float z=lin(texture2D(tD,u+(vec2(float(j&1),float(j>>1))-.5)*fp*1.02).r),W=0.,q=0.;vec4 r=vec4(0.);for(int i=0;i<9;i++){float w=b4[i]*(1e-5+exp(-abs(z4[i]-z)/(z*.025+.02)));r+=v4[i]*w;q+=a4[i]*w;W+=w;}V+=r/W*.25;A+=q/W*.25;}vec3 c=clamp(ok3(s.rgb),0.,60.);{vec3 m=max(max(texture2D(tS,u+vec2(fp.x,0.)).rgb,texture2D(tS,u-vec2(fp.x,0.)).rgb),max(texture2D(tS,u+vec2(0.,fp.y)).rgb,texture2D(tS,u-vec2(0.,fp.y)).rgb));m=ok3(m);c=min(c,m*1.35+.02);} // a lone hot pixel is never real
+ float l=dot(c,vec3(.33));A=mix(1.,A,uAo*(1.-smoothstep(.8,3.,l)));gl_FragColor=vec4(clamp(ok3(c*A*V.a+V.rgb),0.,200.),1.);}`, cu);
   const du = { t: { value: null }, px: { value: new THREE.Vector2 }, k: { value: 0 } }, mDown = M(`uniform sampler2D t;uniform vec2 px;uniform float k;vec3 g(float x,float y){vec3 c=texture2D(t,u+vec2(x,y)*px).rgb;return k>.5?c/(1.+max(c.r,max(c.g,c.b))*.25):c;}void main(){vec3 s=g(0.,0.)*.125+(g(-1.,-1.)+g(1.,-1.)+g(-1.,1.)+g(1.,1.))*.125+(g(-2.,0.)+g(2.,0.)+g(0.,-2.)+g(0.,2.))*.0625+(g(-2.,-2.)+g(2.,-2.)+g(-2.,2.)+g(2.,2.))*.03125;gl_FragColor=vec4(s,1.);}`, du);
   const uu = { t: { value: null }, px: { value: new THREE.Vector2 }, k: { value: 1 } }, mUp = M(`uniform sampler2D t;uniform vec2 px;uniform float k;void main(){vec3 s=vec3(0.);for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)s+=texture2D(t,u+vec2(float(x)*1.25,float(y))*px).rgb*float((2-abs(x))*(2-abs(y)));gl_FragColor=vec4(s/16.*k,1.);}`, uu, { blending: THREE.AdditiveBlending, transparent: true });
   const rcam = new THREE.PerspectiveCamera, rm = { uIP: { value: rcam.projectionMatrixInverse }, uCW: { value: rcam.matrixWorld }, uNF: cam.uNF, tD: { value: null }, t: { value: null }, ...med }, mRes = M(DEP + MEDIUM + `uniform sampler2D t;void main(){vec3 v=vpos(u);float D=length(v);vec3 ro=uCW[3].xyz,rd=normalize(mat3(uCW)*v);vec3 c=min(texture2D(t,u).rgb,vec3(30.)),L=vec3(0.);float tr=1.,mx=min(D,30.);for(int i=0;i<5;i++){float t=mx*(float(i)+.5)/5.;vec3 p=ro+rd*t;p.y=abs(p.y);float a=exp(-.021*uDens*mx/5.);L+=tr*(1.-a)*(fluence(p)*.065+uAmb*.022+dawn(p)*3.);tr*=a;}gl_FragColor=vec4(c*tr+L,1.);}`, rm);
@@ -59,7 +61,7 @@ export function makePost({ renderer, scene, camera, MAP, U, P, torch, aux, tier 
   #ifdef MB
   if(uMB>0.){vec4 w=uCW*vec4(vpos(u),1.);if(distance(w.xz,uMp.xz)>1.7&&distance(w.xz,uAct.xz)>1.9){vec4 p=uPV*w;vec2 d=(u-(p.xy/p.w*.5+.5))*uMB;float l=length(d);if(l>.0008){d*=min(1.,.022/l);vec3 a=s;for(int i=1;i<6;i++)a+=grab(u-d*(float(i)/5.-.5));s=a/6.;}}}
   #endif
-  vec3 b=texture2D(tB,u).rgb;s=mix(s,b,.055+.03*uDr)+max(b-.5,0.)*.03;
+  vec3 b=clamp(ok3(texture2D(tB,u).rgb),0.,200.);s=ok3(s);s=mix(s,b,.055+.03*uDr)+max(b-.5,0.)*.03;
   s*=uEx*(1.-.62*smoothstep(.08,.95,r2))*1.;
   float l=dot(s,vec3(.2126,.7152,.0722)),mxc=max(s.r,max(s.g,s.b)),sat=(mxc-min(s.r,min(s.g,s.b)))/max(mxc,1e-4),warm=smoothstep(.25,.6,sat)*step(s.b,s.r);
   s=mix(vec3(l),s,mix(uGp.x-.55*uDr,uGp.y-.25*uDr,warm)*mix(uGp.z,1.,smoothstep(.0,.10,l)));s*=mix(vec3(1.),uGs,(1.-warm)*smoothstep(.35,.0,l));
@@ -102,7 +104,9 @@ export function makePost({ renderer, scene, camera, MAP, U, P, torch, aux, tier 
     renderer.setRenderTarget(R.c); [mVol, mAO, mBlur, mComb, mDown, mUp, mRes].forEach(add); renderer.setRenderTarget(null); add(mFin); const pr = [...new Set(ms.map(m => renderer.properties.get(m).currentProgram).filter(Boolean))], t0 = performance.now();
     for (;;) { const n = pr.filter(p => p.isReady()).length; onP?.(n / pr.length); if (n === pr.length || performance.now() - t0 > 90000) break; await new Promise(r => setTimeout(r, 60)); } return pr.length;
   }
-  return { S, med, warm, update, render, resize, setTier, stats, get R() { return R; } };
+  // no effects at all: the scene straight to the screen
+  function plain() { renderer.toneMapping = THREE.AgXToneMapping; renderer.toneMappingExposure = Math.min(3, Math.max(.05, fu.uEx.value || .6)); U.tRf.value = null; renderer.setRenderTarget(null); renderer.render(scene, camera); }
+  return { S, med, warm, plain, update, render, resize, setTier, stats, get R() { return R; } };
 }
 function noise3(N = 32) {
   const d = new Uint8Array(N * N * N), h = (x, y, z, s) => { let n = (x * 374761393 + y * 668265263 + z * 2147483647 + s * 144665) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967295; }, sm = t => t * t * (3 - 2 * t);
