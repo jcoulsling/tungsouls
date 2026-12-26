@@ -95,3 +95,10 @@ tools/seq.mjs plays real moments and photographs them, e.g. `node tools/seq.mjs 
 
 ## Owner's decision, Dec 25 (overrides earlier text)
 THIRD PERSON IS THE DEFAULT VIEW. First person is optional (pause button, T key, ?view=1). Tune light, exposure and framing for third person first, then check first person.
+
+## New opening and new ways out (owner, Dec 25 night)
+Intro: lift car comes down (cutscene inside), doors open on the small lobby. On its LEFT (south) the dark room: sensor doors, bins, a road door at the far end. Going in while it is dark = jump scare, black cut. On its RIGHT (north) the parking garage.
+Lift works from the start: up = study room (MAP.study, y=2.4, u 7.6..17) = the ONLY way to the glass door and stairs. The old gate never opens; the ramp and tunnel are gone.
+Lights: lobby + both lift cars = cold WHITE/BLUE. Everything else indoors amber or nothing. Dark room: no light at all until sim.power, then harsh white-blue tubes stutter on. Study room: one weak amber pool, rest dark, night light through the glass. Two or three stretches of the garage with no working lamp at all.
+level: lifts.{down,up}.{root,cab,glow,pos,set(k)}, sensor[0|1].{n:'in'|'out',z,k,dot,set(k)}, caches[], meshes st_study, st_studyceil, st_studyfloor, dk_back, dk_night. MAP.dark, MAP.lift, MAP.study.
+sim: lift {at:'down'|'up', st:'idle'|'open'|'ride', k 0..1 doors, t}, upstairs bool, intro 0..1 or null, darkT, power (= dark room lit).

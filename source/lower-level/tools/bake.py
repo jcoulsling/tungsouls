@@ -14,7 +14,7 @@ if '--nodump' not in sys.argv:
 D=json.load(open('/tmp/lm_dump.json'));W,H=D['w'],D['h'];tri=np.array(D['tris'],np.float32).reshape(-1,3,3);alb=np.array(D['alb'],np.float32);flag=np.array(D['flag']);tch=np.array(D['ch'],np.int32);C=D['charts'];LA=D['lamps'];NL=len(LA);G=D['grid'];log('triangles',len(tri),'charts',len(C),'atlas',W,H,'lamps',NL)
 def scene(mask):
     s=rs.EmbreeScene();TriangleMesh(s,tri[mask]);return s,np.nonzero(mask)[0]
-closed,idC=scene(np.ones(len(tri),bool));opened,idO=scene(flag==0);rng=np.random.default_rng(4)
+closed,idC=scene(np.ones(len(tri),bool));opened,idO=scene(flag!=1);OPEN={1:(opened,idO),**{k:scene(flag!=k) for k in (2,3) if (flag==k).any()}};rng=np.random.default_rng(4)
 def occ(s,o,d,t):
     o=o.astype(np.float32);d=d.astype(np.float32)
     r=np.empty(len(o),bool)
@@ -50,7 +50,7 @@ def lampSamples(l,k,S,m): # k-th stratum, m jitters -> points, emission normal/a
         side=np.cross(ax,[0,1,0]).astype(np.float32)*(.055 if k%2 else -.055);return c+a[:,None]*l['len']*ax+side
     up=np.float32([0,1,0]) if l.get('up') else np.cross(np.float32(l['n']),ax).astype(np.float32);up=up/np.linalg.norm(up);return c+a[:,None]*l['len']*ax+((rng.random(m,np.float32)-.5)*l['w'])[:,None]*up
 def direct(l,p,n,S,vec=False):
-    m=len(p);E=np.zeros(m,np.float32);V=np.zeros((m,3),np.float32);sc=opened if l['kind']=='exit' and not l.get('shut') else closed;I=(D['tubeI']*l['len'] if l['kind']=='tube' else l['I'])/S;ax=np.float32(l['ax'])
+    m=len(p);E=np.zeros(m,np.float32);V=np.zeros((m,3),np.float32);op=1 if l['kind']=='exit' else l.get('open',0);sc=OPEN[op][0] if op in OPEN and not l.get('shut') else closed;I=(D['tubeI']*l['len'] if l['kind']=='tube' else l['I'])/S;ax=np.float32(l['ax'])
     near=((p-np.float32(l['p']))**2).sum(1)<(26**2 if l['kind']!='sign' else 9**2) if NL<30 else ((p-np.float32(l['p']))**2).sum(1)<{'sign':8**2,'vending':12**2}.get(l['kind'],21**2)
     for k in range(S):
         id=np.nonzero(near)[0];q=lampSamples(l,k,S,len(id));d=q-p[id];r2=(d*d).sum(1);r=np.sqrt(r2);d/=r[:,None];co=(d*n[id]).sum(1) if n is not None else np.ones(len(id),np.float32)
@@ -61,7 +61,7 @@ def direct(l,p,n,S,vec=False):
 S=8 if FAST else 24 if NL<30 else 16;LOB=any(l['kind']=='lobby' for l in LA)
 def lamp(l,p,n,S,vec=False):
     a=direct(l,p,n,S,vec)
-    if l['kind']!='exit' or not LOB:return a
+    if not (l['kind']=='exit' and LOB or l.get('open')):return a
     b=direct({**l,'shut':1},p,n,S,vec);return (np.maximum(a[0]-b[0],0),a[1]-b[1]) if vec else np.maximum(a-b,0)
 E0=np.zeros((NL,H*W),np.float32)
 for i,l in enumerate(LA):E0[i,IX]=lamp(l,P,N,S);
@@ -79,7 +79,9 @@ def lookup(o,d): # -> source index (texel >=0, probe = -2-i, none=-1), albedo, d
 R=64 if FAST else 224;M=len(gP);src=np.empty((R,M),np.int32);al=np.empty((R,M),np.float16);aoS=np.zeros(M,np.float32);bk=np.zeros(M,np.float32);t1,t2=basis(gN);u1=rng.random(M,np.float32);u2=rng.random(M,np.float32)
 for k in range(R):
     a=(k+.5)/R;r=np.sqrt((a+u1/R)%1);ph=6.2831853*((k*.61803399+u2)%1);d=(t1*(r*np.cos(ph))[:,None]+t2*(r*np.sin(ph))[:,None]+gN*np.sqrt(np.maximum(1-r*r,1e-4))[:,None]).astype(np.float32);src[k],al[k],t,b=lookup(gP,d);aoS+=np.clip(t/1.4,0,1)**.7;bk+=b
-ao=aoS/R;bad=bk/R>.35;log('gather rays',R*M/1e6,'M; buried points %.1f%%'%(bad.mean()*100))
+ao=aoS/R;K=D.get('dark')
+if K:ao[(gP[:,0]>K['x0']-.05)&(gP[:,0]<K['x1']+.05)&(gP[:,2]>K['z0'])&(gP[:,2]<K['z1']+.05)&(gP[:,1]<2.6)]=0
+bad=bk/R>.35;log('gather rays',R*M/1e6,'M; buried points %.1f%%'%(bad.mean()*100))
 def upsample(g): # lattice -> atlas image
     out=np.zeros(H*W,np.float32);o=0
     for c,(s,gw,gh) in zip(C,gS):

@@ -13,6 +13,7 @@
     "@fontsource/barlow-condensed": "^6.0.0",
     "@fontsource/special-elite": "^6.0.0",
     "esbuild": "^0.28.2",
+    "fflate": "^0.8.4",
     "playwright": "^1.66.1",
     "three": "^0.188.0"
   }

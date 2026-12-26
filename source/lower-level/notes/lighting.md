@@ -25,3 +25,15 @@ Lead, final pass: exposure adapts harder in bright spots (here*.5); tube air-glo
 Bugs found: instanced meshes (ivy, firs, shards) were lit as if at the world origin; probes beside a lamp read far too hot; lone hot pixels now clamped to their neighbours; the bounce lamp made a white streak on wet floor.
 Lead / owner: more orange -> sodium palette. Violet outdoors -> no red in sky or ambient. Much darker -> 8 lamps, black level, near-zero ambient, white torch as main light. Torch wedge -> the pram's own torch ignores the pram's shadow. Torch ring -> softened within 6 m.
 Animation: hoods blown orange -> strong probe light compressed on actors; pink pig held against amber; embers drawn as points that survive distance; no fill in the pen.
+
+# Rooms round (lobby, lift, dark room, study)
+- lampDefs -> roomLamps(): everything is placed from MAP.lift / MAP.dark / MAP.study. Levels in PALETTES.sfu.level. White tint = `white`, used only by lobby, cars, dark room; vending went amber, the sick lamps went yellow-green so white means the lobby.
+- Garage: `alive` 8 (lobby counted), `stretches` 3 = dead zones of 30 m across are chosen before the living lamps are. `revive` 0: power no longer touches the garage.
+- Dark room: uDk/uDkOn, any pixel, fog or torch light inside the box is black until power. Its AO layer is baked 0. Two tubes hung there by hangLamps().
+- Lift: cab lamps are baked twice (doors shut / what opening them adds); role 'cab' gives the car a real shadow lamp. s.lift.st 'ride' or s.intro < .8 = flicker and light bars in the door crack.
+- Study: one amber strip, role 'night' = nearest street lamp shining in through the glass with shadows, role 'lobby' = from outside. From the steps the lamp is raised (studyOut) and he is darkened (uSil) so he stays a silhouette.
+- For maps with MAP.study: no exit lamp, no dawn box, no opened shutter.
+- tools/rooms_view.mjs renders any of these states without the game rules.
+Bugs found: reflections multiplied orange by orange and went red (now neutral shape x local light); the sensor dot was inside the lintel; the door pane kept its milky colour.
+Big one: base and animals have different bays, so the bake signature never matched in base and it silently ran on the rough fallback light. Wheel stops are out of the atlas and bays out of the signature: one bake now serves both games (base prints a harmless "cars or props moved" note about the pen fence). Cold light skips the black level (toe) so the white rooms stay even.
+Garage and everything west of it are two groups (half_in / half_out), only one is drawn.

@@ -25,7 +25,9 @@ export const MAP = {
     // service spine between North and South Parking, with its three ways through
     box(260, 690, 698, 727), box(742, 690, 1083, 727), box(1219, 690, 1970, 727), box(2010, 690, 2240, 727),
     // lobbies, stairs, rooms
-    box(603, 607, 698, 692), box(742, 607, 797, 692), box(1219, 583, 1555, 692), box(1918, 600, 1972, 692), box(2042, 600, 2107, 692), box(2105, 575, 2712, 692),
+    box(603, 607, 698, 692), box(742, 607, 797, 692), box(1219, 583, 1555, 692), box(1918, 600, 1946, 692), box(2042, 600, 2107, 620), box(2042, 664, 2107, 692), box(2097, 620, 2107, 664),
+    // the way out nobody wants: a short dark room south of the lobby, sensor doors at both ends
+    V(1947, 727, 803, 6), V(2033, 727, 803, 6), Hz(800, 1944, 1970, 6), Hz(800, 2010, 2036, 6), box(2105, 575, 2712, 692),
     box(420, 280, 472, 465), box(2245, 278, 2295, 458), box(1135, 38, 1232, 114), box(1525, 38, 1622, 114), box(1277, 350, 1465, 445), box(1652, 368, 1882, 462), box(2515, 345, 2712, 578), box(2640, 172, 2712, 348),
     V(1085, 283, 465), V(1083, 580, 692), Hz(370, 888, 1085), box(918, 370, 963, 465), V(1660, 283, 370), V(1641, 578, 692),
     // mechanical room, north east. Its doorway is 0.86 m: she fits, the stroller does not
@@ -36,7 +38,7 @@ export const MAP = {
     // electrical room 0611, beside the way out
     Hz(955, 222, 368), V(226, 952, 1108), Hz(1105, 222, 368), V(365, 952, 1012, 8), V(365, 1050, 1108, 8),
   ],
-  lintels: [{ ...V(365, 1012, 1050, 8), y0: 2.1 }, { ...V(365, 848, 922, 8), y0: 2.0 }, { ...Hz(174, 2560, 2579), y0: 2.05 }, { ...Hz(708, 698, 742, 37), y0: 2.12 }, { ...Hz(708, 1970, 2010, 37), y0: 2.12 }],
+  lintels: [{ ...Hz(800, 1970, 2010, 6), y0: 2.12 }, { ...V(365, 1012, 1050, 8), y0: 2.1 }, { ...V(365, 848, 922, 8), y0: 2.0 }, { ...Hz(174, 2560, 2579), y0: 2.05 }, { ...Hz(708, 698, 742, 37), y0: 2.12 }, { ...Hz(708, 1970, 2010, 37), y0: 2.12 }],
   fences: A ? [ // two kennels side by side; the gate and divider are moved by the game
     { ...Hz(350, 1970, 2106, 0) }, { x0: X(1970), z0: Z(350), x1: X(1970), z1: Z(425) }, { x0: X(2106), z0: Z(350), x1: X(2106), z1: Z(425) }] : [],
   kennel: A ? { x0: X(1970), xm: X(2038), x1: X(2106), z0: Z(350), z1: Z(425) } : null,
@@ -46,9 +48,9 @@ export const MAP = {
   tracks: [[Z(225), X(80), X(2500)], [Z(590), X(80), X(1080)], [Z(560), X(1230), X(1900)], [Z(858), X(380), X(2230)], [Z(1168), X(380), X(2130)]],
   puddles: [[150, 220, 2.2], [420, 215, 1.8], [760, 232, 2.4], [1010, 200, 1.6], [1180, 420, 2.1], [1440, 250, 2.2], [1580, 520, 2.4], [1770, 230, 2.3], [2030, 540, 1.5], [2180, 215, 2], [2400, 220, 1.9], [2330, 540, 1.7], [260, 575, 2.2], [530, 560, 1.7], [860, 560, 2.3], [1150, 705, 1.9], [480, 850, 2.3], [760, 870, 1.8], [1010, 850, 2.2], [1290, 860, 2], [1560, 850, 2.4], [1830, 868, 1.9], [2110, 850, 2], [430, 1160, 1.9], [860, 1165, 2.3], [1280, 1170, 2.2], [1540, 1150, 1.6], [1830, 1170, 2.2], [300, 1060, 1.1], [600, 1000, 1.4], [2010, 1010, 1.5]].map(([x, y, r]) => [X(x), Z(y), r]),
   cars: [
-    car('mine', 'wagon', 2008, 97, Math.PI, '#4b5257', .35, { mine: 1 }), car('c1', 'sedan', 2350, 100, Math.PI, '#5b1f1c', .7), car('c2', 'van', 1720, 98, Math.PI, '#3a3d3c', .75), car('c3', 'coupe', 1436, 99, Math.PI + .02, '#8b8a80', .9), car('c4', 'wagon', 720, 98, Math.PI, '#6f6a5a', .75), car('c5', 'sedan', 255, 98, Math.PI, '#2d3a3f', .9),
-    car('c6', 'van', 620, 358, 0, '#77736a', .8), car('c7', 'coupe', 760, 472, Math.PI, '#7d1d16', .6), car('c8', 'sedan', 212, 472, Math.PI + .02, '#c2c0b6', .8), car('c9', 'wagon', 2362, 474, Math.PI, '#23323d', .7),
-    car('d1', 'sedan', 1985, 958, 0, '#40463f', .8), car('d2', 'wagon', 1538, 958, .02, '#8f8d86', .85), car('d3', 'van', 870, 958, 0, '#2b2c2e', .75), car('d4', 'coupe', 605, 1072, Math.PI, '#5c5a2a', .9), car('d5', 'sedan', 1282, 1072, Math.PI, '#6b2a22', .85), car('d6', 'wagon', 2055, 1072, Math.PI - .02, '#54595b', .9),
+    car('mine', 'wagon', 2008, 97, Math.PI, '#4b5257', .35, { mine: 1 }), car('c1', 'sedan', 2350, 100, Math.PI, '#5b1f1c', .7, { loot: 1 }), car('c2', 'van', 1720, 98, Math.PI, '#3a3d3c', .75, { loot: 1 }), car('c3', 'coupe', 1436, 99, Math.PI + .02, '#8b8a80', .9, { loot: 1 }), car('c4', 'wagon', 720, 98, Math.PI, '#6f6a5a', .75), car('c5', 'sedan', 255, 98, Math.PI, '#2d3a3f', .9),
+    car('c6', 'van', 620, 358, 0, '#77736a', .8), car('c7', 'coupe', 760, 472, Math.PI, '#7d1d16', .6, { loot: 1 }), car('c8', 'sedan', 212, 472, Math.PI + .02, '#c2c0b6', .8), car('c9', 'wagon', 2362, 474, Math.PI, '#23323d', .7),
+    car('d1', 'sedan', 1985, 958, 0, '#40463f', .8, { loot: 1 }), car('d2', 'wagon', 1538, 958, .02, '#8f8d86', .85, { loot: 1 }), car('d3', 'van', 870, 958, 0, '#2b2c2e', .75), car('d4', 'coupe', 605, 1072, Math.PI, '#5c5a2a', .9), car('d5', 'sedan', 1282, 1072, Math.PI, '#6b2a22', .85, { loot: 1 }), car('d6', 'wagon', 2055, 1072, Math.PI - .02, '#54595b', .9, { loot: 1 }),
   ],
   lights: [
     ...L(228, [[190, de], [500, fl], [860, on], [1155, de], [1450, on], [1745, de], [2010, fl], [2370, on]]), ...L(560, [[230, on], [540, de], [860, de], [1150, fl], [1420, de], [1760, on]]), ...L(556, [[2075, on], [2380, de]]),
@@ -56,16 +58,20 @@ export const MAP = {
     ...L(860, [[450, em], [730, on], [1010, de], [1290, on], [1560, de], [1840, fl], [2110, de]]), ...L(1170, [[450, de], [860, fl], [1280, de], [1560, on], [1960, de]]), P(296, 1030, { r: 1, s: em, zone: 'C' }),
   ],
   props: [
-    P(2041, 642, { m: 'lift', r: -Q }), P(1978, 625, { m: 'exting', y: .95, r: Q }), P(1890, 440, { m: 'exting', y: .95, r: Q }), P(1228, 740, { m: 'exting', y: .95, r: 0 }),
+    P(2041, 642, { m: 'lift', r: -Q }), P(1952, 625, { m: 'exting', y: .95, r: Q }), P(1890, 440, { m: 'exting', y: .95, r: Q }), P(1228, 740, { m: 'exting', y: .95, r: 0 }),
     P(1800, 733, { m: 'vending', r: 0, solid: [.55, .42, 1.9] }), P(540, 1208, { m: 'firedoor', r: Math.PI, k: 1 }), P(1655, 1196, { m: 'firedoor', r: Math.PI }), P(2190, 1194, { m: 'firedoor', r: Math.PI }), P(478, 380, { m: 'firedoor', r: Q }), P(2239, 380, { m: 'firedoor', r: -Q }), P(1330, 578, { m: 'firedoor', r: Math.PI }), P(1470, 733, { m: 'firedoor', r: 0 }),
-    P(540, 1206, { m: 'exitsign', r: Math.PI, k: 1.5 }), P(1655, 1194, { m: 'exitsign', r: Math.PI, k: 1.5 }), P(2190, 1192, { m: 'exitsign', r: Math.PI, k: 1.5 }), P(480, 380, { m: 'exitsign', r: Q, k: 1.5 }), P(2237, 380, { m: 'exitsign', r: -Q, k: 1.5 }), P(376, 885, { m: 'exitsign', r: Q, k: 1.5, y: .02 }),
+    P(540, 1206, { m: 'exitsign', r: Math.PI, k: 1.5 }), P(1655, 1194, { m: 'exitsign', r: Math.PI, k: 1.5 }), P(2190, 1192, { m: 'exitsign', r: Math.PI, k: 1.5 }), P(480, 380, { m: 'exitsign', r: Q, k: 1.5 }), P(2237, 380, { m: 'exitsign', r: -Q, k: 1.5 }), P(1990, 734, { m: 'exitsign', r: 0, k: 1.3 }), P(1990, 684, { m: 'exitsign', r: Math.PI, k: 1.3, on: 1 }),
+    P(1958, 742, { m: 'wheelie', r: .4, solid: [.36, .38, 1.1] }), P(1960, 762, { m: 'wheelie', r: 1.2, solid: [.36, .38, 1.1] }), P(2022, 748, { m: 'wheelie', r: -1.4, solid: [.36, .38, 1.1] }), P(2022, 772, { m: 'carton', r: .7, solid: [.28, .28, .4] }), P(1957, 786, { m: 'carton', r: 2.2 }), P(2020, 788, { m: 'bin', r: 2.6, solid: [.36, .36, 1.1] }),
     P(430, 790, { m: 'ticket', r: -Q, solid: [.35, .35, 1.5] }), P(1120, 760, { m: 'cone' }), P(1185, 752, { m: 'cone', r: 1 }), P(2440, 555, { m: 'cone', tip: 1, r: 2.1 }), P(395, 942, { m: 'cone', r: .5 }), P(1000, 600, { m: 'cone', r: .3 }),
     P(1040, 398, { m: 'bin', r: 2.9, solid: [.36, .36, 1.1] }), P(1022, 398, { m: 'bin', r: 3.4, solid: [.36, .36, 1.1] }), P(2130, 1180, { m: 'bin', r: 3.1, solid: [.36, .36, 1.1] }), P(2622, 62, { m: 'pipestack', r: Q, k: .8, solid: [.6, 1.65, .7] }), P(2550, 70, { m: 'cart', r: .4, solid: [.35, .5, .9] }), P(250, 1085, { m: 'cart', r: 1.2, solid: [.5, .45, .9] }),
-    P(230.5, 1030, { m: 'meter', y: 1.0, r: Q, k: 1.25 }), P(230, 1008, { m: 'meter', y: 1.05, r: Q }), P(230, 1052, { m: 'meter', y: 1.05, r: Q }), P(2005, 590, { m: 'cam', k: .5 }), P(400, 830, { m: 'cam', k: .5 }),
+    P(230.5, 1030, { m: 'fusebox', y: 1.0, r: Q, k: 1.25 }), P(230, 1008, { m: 'meter', y: 1.05, r: Q }), P(230, 1052, { m: 'meter', y: 1.05, r: Q }), P(2005, 590, { m: 'cam', k: .5 }), P(400, 830, { m: 'cam', k: .5 }),
   ],
   pipes: [{ z: Z(180), x0: X(70), x1: X(2500) }, { z: Z(530), x0: X(70), x1: X(1080) }, { z: Z(760), x0: X(375), x1: X(2230) }, { z: Z(1130), x0: X(375), x1: X(2130) }],
+  dark: { x0: X(1950), x1: X(2030), z0: Z(727), z1: Z(800), door: X(1990), dw: 1.82 }, lift: { x: 30.46, z: Z(642), hw: .91, depth: 2.3, up: { u: 7.64, v: -2.2 } }, study: { u0: 7.64, u1: 17, v0: -4.6, v1: 4.6, h: 2.1 },
+  // places to look: the cars, boxes on walls, things left behind posts
+  caches: [P(1078, 622, { m: 'aidbox', y: -.25, r: -Q, w: 1 }), P(477, 425, { m: 'aidbox', y: -.25, r: Q, w: 1 }), P(1887, 405, { m: 'aidbox', y: -.25, r: Q, w: 1 }), P(2240, 425, { m: 'aidbox', y: -.25, r: -Q, w: 1 }), P(1225, 468, { m: 'toolbox', r: .3 }), P(1482, 1113, { m: 'toolbox', r: 2 }), P(659, 1066, { m: 'toolbox', r: 1 }), P(1373, 306, { m: 'carton', r: .5 }), P(2592, 66, { m: 'toolbox', r: .4 })],
   spots: {
-    start: { x: X(2007), z: Z(628), yaw: 0 }, monster: { x: X(700), z: Z(560) }, fuse: { x: X(2592), z: Z(72) }, breaker: { x: X(245), z: Z(1030) }, exit: { x: X(388), z: Z(885) }, liftBtn: { x: X(2030), z: Z(642) }, stair: { x: X(1655), z: Z(1185) },
+    start: { x: 31.3, z: Z(642), yaw: Math.PI / 2 }, monster: { x: X(700), z: Z(560) }, fuse: { x: X(2592), z: Z(72) }, breaker: { x: X(245), z: Z(1030) }, exit: { x: X(388), z: Z(885) }, liftBtn: { x: X(2030), z: Z(642) }, stair: { x: X(1655), z: Z(1185) },
   },
   say: { breaker: 'The breakers are in the electrical room, right beside the gate.', fuse: 'One fuse is missing. The mechanical room should have a spare, north east corner.', stair: 'Chained from the other side. And it is only stairs.' },
   beasts: A ? { pigs: [P(1995, 385), P(2015, 400)], roam: [{ kind: 'husky', ...P(1560, 520) }, { kind: 'xolo', ...P(1420, 860) }, { kind: 'husky', ...P(620, 860) }], burrow: [P(1700, 560), P(1080, 520), P(2450, 215), P(1300, 1170), P(480, 1170)] } : null,

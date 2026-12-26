@@ -18,3 +18,13 @@ f=np.array(f);amp=np.array(amp);k=int(.07*SR);f=np.convolve(np.pad(f,k,'edge'),n
 f*=1+.006*np.sin(2*np.pi*5.1*t)*np.clip(np.sin(2*np.pi*.4*t)+.6,0,1)+.0025*bp(rng.standard_normal(len(t)),None,6)*20
 ph=2*np.pi*np.cumsum(f)/SR;y=sum(np.sin(k*ph+k)*a for k,a in zip(range(1,9),[1,.42,.16,.09,.05,.03,.015,.01]));y+=bp(rng.standard_normal(len(t)),900,4500)*.035;y=bp(y*amp,120,2600)
 save('hum',loop(nm(rev(y,.7,.12),.75)[:len(y)],.4),64)
+# two more hums: "Ah vous dirai-je, maman" (1761) and the Brahms tune again, slower, lower and starting from its second half
+def hum(M,B,tr):
+    f=[];amp=[]
+    for m,q in M:
+        n=int(q*B*SR);f+=[440*2**((m-12-69+tr)/12)]*n;x=np.ones(n);k=int(.05*SR);x[-k:]*=np.linspace(1,.45,k);x[:k]*=np.linspace(.45,1,k);amp+=list(x)
+    f=np.array(f);amp=np.array(amp);k=int(.07*SR);f=np.convolve(np.pad(f,k,'edge'),np.ones(k)/k,'same')[k:-k];t=np.arange(len(f))/SR
+    f*=1+.006*np.sin(2*np.pi*4.9*t)*np.clip(np.sin(2*np.pi*.37*t)+.6,0,1)+.0025*bp(rng.standard_normal(len(t)),None,6)*20
+    ph=2*np.pi*np.cumsum(f)/SR;y=sum(np.sin(k*ph+k)*a for k,a in zip(range(1,9),[1,.42,.16,.09,.05,.03,.015,.01]));y+=bp(rng.standard_normal(len(t)),900,4500)*.035;y=bp(y*amp,120,2600);return loop(nm(rev(y,.7,.12),.75)[:len(y)],.4)
+A=[(60,1),(60,1),(67,1),(67,1),(69,1),(69,1),(67,2),(65,1),(65,1),(64,1),(64,1),(62,1),(62,1),(60,2)];Bb=[(67,1),(67,1),(65,1),(65,1),(64,1),(64,1),(62,2)]
+save('hum.1',hum(A+Bb+Bb+A,.58,8),56);save('hum.2',hum(M[13:]+M[:13],.69,3),56)
