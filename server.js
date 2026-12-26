@@ -77,19 +77,33 @@ function tellAll(R) {
 function join(w, m) {
   leave(w); w.k = KINDS.includes(m.k) ? m.k : 'wood'; const mode = MODES[m.mode] ? m.mode : 'arena';
   const b = mode === 'hunt' ? (KINDS.includes(m.b) || m.b === 'all' ? m.b : 'water') : '';
+  // an open world already being played takes you in: after a dropped connection, or a friend arriving late
+  if (mode === 'world') { const P = [...rooms].find(R => R.state === 'play' && R.mode === 'world' && R.p.length < MODES.world.max); if (P) return late(P, w); }
   let R = [...rooms].find(R => R.state === 'wait' && R.mode === mode && R.b === b && R.p.length < MODES[mode].max);
   if (!R) { R = { mode, b, p: [], state: 'wait', left: WAIT, go: false }; rooms.add(R); }
-  R.p.push(w); w.room = R; w.vote = false; w.ready = false; if (R.p.length === 2) R.left = WAIT; if (R.p.length === MODES[mode].max) R.left = Math.min(R.left, 5); tellAll(R);
+  R.p.push(w); w.room = R; w.loading = false; w.vote = false; w.ready = false; if (R.p.length === 2) R.left = WAIT; if (R.p.length === MODES[mode].max) R.left = Math.min(R.left, 5); tellAll(R);
+}
+function late(R, w) {
+  let i = R.slots.findIndex(s => s.p === null); if (i < 0) i = R.slots.length; R.slots[i] = { k: w.k, p: w.id };
+  R.p.push(w); w.room = R; w.slot = i; w.loading = true; w.missed = []; w.seen = Date.now();
+  send(w, { t: 'start', mode: R.mode, b: R.b, slots: R.slots, ids: R.p.map(p => p.id) });
+}
+// their game has loaded: show them to the others, and have the most awake one say where to stand
+function arrive(R, w) {
+  w.loading = false; w.seen = Date.now(); send(w, { t: 'go' }); for (const id of w.missed) send(w, { t: 'gone', id });
+  R.p.filter(p => p !== w && !p.loading).sort((a, b) => b.seen - a.seen).forEach((p, n) => send(p, { t: 'add', i: w.slot, slot: R.slots[w.slot], greet: n === 0 }));
 }
 function leave(w) {
   const R = w.room; if (!R) return; w.room = null; R.p = R.p.filter(p => p !== w); if (!R.p.length) { rooms.delete(R); return; }
   if (R.state === 'wait') { if (R.p.length < 2 && !R.go) R.left = WAIT; tellAll(R); return; }
+  for (const s of R.slots || []) if (s.p === w.id) s.p = null;
+  for (const p of R.p) if (p.loading) p.missed.push(w.id);
   all(R, { t: 'gone', id: w.id }); if (R.state === 'load') ready(R);
 }
 function start(R) {
   R.state = 'load'; R.wait = 40; const slots = R.p.map(p => ({ k: p.k, p: p.id })); for (const p of R.p) { p.ready = false; p.seen = Date.now(); }
   if (R.mode === 'arena') { const spare = KINDS.filter(k => !slots.some(s => s.k === k)); while (slots.length < SEATS && spare.length) slots.push({ k: spare.splice(crypto.randomInt(0, spare.length), 1)[0], p: -1 }); }
-  all(R, { t: 'start', mode: R.mode, b: R.b, slots, ids: R.p.map(p => p.id) });
+  R.slots = slots; all(R, { t: 'start', mode: R.mode, b: R.b, slots, ids: R.p.map(p => p.id) });
 }
 function ready(R) { if (R.state !== 'load' || (!R.p.every(p => p.ready) && R.wait > 0)) return; for (const p of [...R.p]) if (!p.ready) { send(p, { t: 'late' }); leave(p); } R.state = 'play'; for (const p of R.p) p.seen = Date.now(); all(R, { t: 'go' }); }
 
@@ -100,8 +114,8 @@ wss.on('connection', w => {
     if (m.t === 'join') join(w, m); else if (m.t === 'leave') leave(w); else if (!R) return;
     else if (m.t === 'vote' && R.state === 'wait') { w.vote = !!m.on; tellAll(R); }
     else if (m.t === 'pick' && R.state === 'wait') { if (KINDS.includes(m.k)) { w.k = m.k; tellAll(R); } }
-    else if (m.t === 'ready') { w.ready = true; ready(R); }
-    else if (m.t === 'r' && R.state === 'play' && m.d && typeof m.d === 'object') { w.seen = Date.now(); const s = JSON.stringify({ t: 'r', f: w.id, d: m.d }); if (Number.isInteger(m.to)) { const p = R.p.find(p => p.id === m.to); if (p && p !== w) send(p, s); } else for (const p of R.p) if (p !== w) send(p, s); }
+    else if (m.t === 'ready') { w.ready = true; if (R.state === 'play' && w.loading) arrive(R, w); else ready(R); }
+    else if (m.t === 'r' && R.state === 'play' && m.d && typeof m.d === 'object') { w.seen = Date.now(); const s = JSON.stringify({ t: 'r', f: w.id, d: m.d }); if (Number.isInteger(m.to)) { const p = R.p.find(p => p.id === m.to); if (p && p !== w && !p.loading) send(p, s); } else for (const p of R.p) if (p !== w && !p.loading) send(p, s); }
   });
 });
 let last = performance.now(); setInterval(() => {
@@ -110,7 +124,7 @@ let last = performance.now(); setInterval(() => {
     if (R.state === 'wait') { if (R.p.length > 1 || R.go) { const a = Math.ceil(R.left); R.left -= dt; if (R.left <= 0) start(R); else if (Math.ceil(R.left) !== a) tellAll(R); } }
     else if (R.state === 'load') { R.wait -= dt; if (R.wait <= 0) ready(R); }
     // somebody put their phone away
-    else for (const p of [...R.p]) if (Date.now() - p.seen > 12000) { send(p, { t: 'late' }); leave(p); }
+    else for (const p of [...R.p]) if (Date.now() - p.seen > (p.loading ? 60000 : 12000)) { send(p, { t: 'late' }); leave(p); }
   }
 }, 100);
 setInterval(() => { for (const w of wss.clients) { if (!w.alive) { w.terminate(); continue; } w.alive = false; w.ping(); } }, 25000);

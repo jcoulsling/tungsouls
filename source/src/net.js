@@ -13,7 +13,8 @@ export const match=(slots,ids,hooks)=>{const me=NET.id;let left=[...ids],tk=0,ts
  act(e,t,x){N.rel({a:t,n:e.nid,x,g:e.tgt&&!e.tgt.dead?e.tgt.nid:-1,p:[r2(e.pos.x),r2(e.pos.y),r2(e.pos.z)],y:r2(e.yaw),c:e.ck})},
  hit(e,d,s,o){const q={};for(const k of['heavy','kb','up','far','tick','sure','col','ps','thorn'])if(o[k]!==undefined)q[k]=o[k];const f=o.from||s.pos;N.rel({h:1,n:e.nid,s:s.nid,d:r2(d),f:[r2(f.x),r2(f.y),r2(f.z)],o:q},e.own)},
  boss(x){N.rel({b:x})},chest(i){N.rel({c:i})},
- gone(id){left=left.filter(q=>q!==id);const h=N.host();for(const e of[...G.all]){if(e.own!==id)continue;if(slots[e.nid]?.p===id&&e.team!==2){if(!e.dead){e.own=me;e.quit=1;e.last=null;e.hp=0;const n=G.net;G.net=null;e.die(null);G.net=n;e.own=h}}else e.own=h}hooks.gone?.(id)},
+ join(id){left.includes(id)||left.push(id)},
+ gone(id){left=left.filter(q=>q!==id);const h=N.host();for(const e of[...G.all]){if(e.own!==id)continue;if(slots[e.nid]?.p===id&&e.team!==2){if(hooks.coop){e.dead=1;e.quit=1;hooks.left(e)}else if(!e.dead){e.own=me;e.quit=1;e.last=null;e.hp=0;const n=G.net;G.net=null;try{e.die(null)}finally{G.net=n}e.own=h}}else e.own=h}hooks.gone?.(id)},
  step(dt){tk-=dt;if(tk<0){tk=1/12;const l=[];for(const e of G.all)if(e.own===me&&e.tung)l.push([e.nid,r2(e.pos.x),r2(e.pos.y),r2(e.pos.z),r2(e.yaw),Math.round(e.hp),Math.round(e.hpM),(e.block?1:0)+(e.glide?2:0)+(e.rage>0?4:0)+(e.gr?8:0),r2(e.vel?.x||0),r2(e.vel?.z||0),...FX9.map(f=>r2(Math.max(0,e[f]||0)))]);N.rel({e:l})}
   if(G.storm&&N.isHost()){ts-=dt;if(ts<0){ts=.25;const s=G.storm;N.rel({w:[s.x,s.z,s.r,s.tx,s.tz,s.tr,s.ph,s.t,s.sr,s.mv||0,s.sx||0,s.sz||0,s.d||0].map(r2)})}}
   for(const e of G.all){if(e.own===me||!e.tung&&!e.mob)continue;e._s??={};for(const f of FX9){const a=e[f]||0,b=e._s[f]||0;if(a>b+.2){N.rel({f:f,n:e.nid,v:r2(a)},e.own)}e._s[f]=a}
