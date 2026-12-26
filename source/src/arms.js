@@ -57,7 +57,7 @@ export const ARMS={
  lance:{n:'Lance',d:'Charges straight through them.',dmg:[1.15,1.2,1.6],rch:1.5,arc:.35,spd:.95,model:'lance',c:[thrust(.75,.32,{two:0,z:.9}),thrust(.75,.32,{two:0,h:1.55,z:.9}),thrust(1.0,.5,{two:1,z:1.3,far:1.1})],heavy:thrust(1.25,.65,{two:1,z:2.4,far:1.15,back:-.5}),dash:1},
  club:{n:'Spiked club',d:'Big lazy swings that knock everyone over.',dmg:[1.25,1.35,1.75],rch:1.05,arc:1.45,spd:.9,model:'club',c:[slash(.95,.46,1,{wide:1.15}),slash(.95,.46,-1,{wide:1.15}),spin(1.15,.6,{jump:.1})],heavy:chop(1.15,.62,{two:1,jump:.7}),kb:1.7}};
 // each Tung's own weapon. water keeps the key 'water' underneath; his name is Gaff now
-export const SIG={wood:'bat',gold:'sword',fire:'twin',ice:'spear',water:'gaff',metal:'great',game:'lance',tv:'staff',block:'hammer',brick:'club',xmas:'scythe',teddy:'club',cat:'twin',magic:'staff'};
+export const SIG={wood:'bat',gold:'sword',fire:'twin',ice:'spear',water:'gaff',metal:'great',game:'lance',tv:'staff',block:'hammer',brick:'sword',xmas:'scythe',teddy:'club',cat:'twin',magic:'staff'};
 export const RARE={sword:4,great:4,spear:4,gaff:4,hammer:4,twin:4,scythe:4,staff:4,lance:4,club:4};
 export const CHARMS={ruby:['Ruby',0xff2450],sapphire:['Sapphire',0x2a70ff],emerald:['Emerald',0x20d070],amethyst:['Amethyst',0xb060ff],topaz:['Topaz',0xffb020],pearl:['Pearl',0xf4f0ff],bell:['Little bell',0xffd23a],snow:['Snowflake',0x9fe8ff],fish:['Little salmon',0xff7a68],pancake:['Tiny pancake',0xe8a850],star:['Star',0xfff070],heart:['Heart',0xff70c0]};
 
